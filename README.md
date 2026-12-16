@@ -156,5 +156,22 @@ tests/
 
 ## Screenshots
 
+**Overview.** Live metrics, the review queue and recent cases.
+
 ![Overview](docs/dashboard-overview.png)
+
+**Review queue.** Every escalated case, with the reason it was escalated.
+
+![Review queue](docs/dashboard-queue.png)
+
+**Escalated case.** The operator sees the evidence, the agent's recommendation and the policy reading, then approves (optionally changing the amount) or rejects.
+
 ![Escalated case](docs/dashboard-case.png)
+
+**Auto-resolved case.** The full audit trail: every LLM turn, tool call, decision and the refund that was issued.
+
+![Auto-resolved case with audit trail](docs/dashboard-resolved.png)
+
+**New request.** Submit a customer message and the agent runs immediately.
+
+![New request](docs/dashboard-new.png)
