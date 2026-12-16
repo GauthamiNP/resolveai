@@ -17,34 +17,51 @@ from ..audit import events_for
 app = FastAPI(title="ResolveAI Operator Dashboard")
 
 CSS = """
-:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--mute:#6b6b66;--line:#e4e3de;--accent:#2f5fd0;--ok:#1f7a4d;--warn:#b25e09;--bad:#b3261e}
+:root{--bg:#f4f5fb;--card:#fff;--ink:#1b1d2e;--mute:#6a6f86;--line:#e6e8f2;
+--indigo:#4f46e5;--violet:#8b5cf6;--pink:#ec4899;--teal:#0d9488;--sky:#0284c7;--amber:#d97706;--green:#16a34a;--red:#dc2626}
 *{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
-header{display:flex;gap:24px;align-items:center;padding:14px 28px;background:var(--card);border-bottom:1px solid var(--line)}
-header b{font-size:16px}header a{color:var(--mute);text-decoration:none}header a:hover{color:var(--ink)}
+header{display:flex;gap:6px;align-items:center;padding:14px 28px;background:linear-gradient(100deg,#312e81 0%,#4f46e5 45%,#9333ea 80%,#db2777 100%);color:#fff;box-shadow:0 2px 12px rgba(79,70,229,.25)}
+header b{font-size:18px;margin-right:22px;letter-spacing:.2px}header b span{display:inline-block;width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#fde68a,#f472b6);margin-right:8px;vertical-align:-7px}
+header a{color:rgba(255,255,255,.85);text-decoration:none;padding:6px 12px;border-radius:99px}header a:hover{background:rgba(255,255,255,.16);color:#fff}
 main{max-width:1180px;margin:0 auto;padding:24px 28px}
-h2{font-size:15px;margin:28px 0 10px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.tile .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}.tile .l{color:var(--mute);font-size:12px}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--mute);font-weight:500}
-td a{white-space:nowrap}td.num{text-align:right;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}a{color:var(--accent)}
-.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
-.awaiting_human{color:var(--warn);border-color:#f0d3b0;background:#fdf6ec}.resolved_auto{color:var(--ok);border-color:#bfe0cd;background:#eff8f2}
-.resolved_by_human{color:var(--accent);border-color:#c9d6f5;background:#f0f4fd}.failed{color:var(--bad);border-color:#efc4c1;background:#fcf0ef}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}pre{white-space:pre-wrap;font-size:12px;margin:0;color:#333}
-ul.reasons{margin:6px 0 0;padding-left:18px;color:var(--warn)}
+h2{font-size:15px;margin:28px 0 10px;display:flex;align-items:center;gap:8px}h2:before{content:"";width:4px;height:16px;border-radius:2px;background:var(--c,var(--indigo))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 1px 3px rgba(27,29,46,.05)}
+.accent{border-top:4px solid var(--c,var(--indigo))}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.tile{position:relative;overflow:hidden;color:#fff;border:0;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 6px 18px -8px var(--c1)}
+.tile:after{content:"";position:absolute;right:-24px;top:-24px;width:90px;height:90px;border-radius:50%;background:rgba(255,255,255,.14)}
+.tile .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}.tile .l{font-size:12px;opacity:.9;text-transform:uppercase;letter-spacing:.6px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--mute);font-weight:600;background:#f8f8fd;text-transform:uppercase;letter-spacing:.4px}
+tbody tr:hover,tr:hover td{background:#fafaff}td a{white-space:nowrap}td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}tr:last-child td{border-bottom:0}a{color:var(--indigo);font-weight:500}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.awaiting_human{color:#92400e;background:#fef3c7}.resolved_auto{color:#065f46;background:#d1fae5}
+.resolved_by_human{color:#3730a3;background:#e0e7ff}.failed,.running{color:#991b1b;background:#fee2e2}
+.act{display:inline-block;white-space:nowrap;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.act.full_refund,.act.partial_refund{background:#dcfce7;color:#166534}.act.deny{background:#fee2e2;color:#991b1b}
+.act.needs_info{background:#e0f2fe;color:#075985}.act.escalate{background:#fef3c7;color:#92400e}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}pre{white-space:pre-wrap;font-size:12px;margin:0;color:#3b3f55}
+ul.reasons{margin:6px 0 0;padding:0;list-style:none}ul.reasons li{background:#fff7ed;border-left:3px solid var(--amber);color:#9a3412;padding:6px 10px;border-radius:6px;margin-top:6px}
 form.decide{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:4px}
-input,textarea,select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:#fff}
-button{font:inherit;padding:8px 16px;border-radius:7px;border:1px solid transparent;cursor:pointer}
-.approve{background:var(--ok);color:#fff}.reject{background:#fff;color:var(--bad);border-color:#efc4c1}.primary{background:var(--accent);color:#fff}
+input,textarea,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}input:focus,textarea:focus{outline:2px solid #c7d2fe}
+button{font:inherit;font-weight:600;padding:9px 18px;border-radius:8px;border:1px solid transparent;cursor:pointer}
+.approve{background:linear-gradient(135deg,#22c55e,#059669);color:#fff}.reject{background:linear-gradient(135deg,#f87171,#dc2626);color:#fff}
+.primary{background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff}
 .tl{font-size:12px}.tl td{padding:6px 10px}.muted{color:var(--mute)}
+.ev{display:inline-block;padding:1px 8px;border-radius:6px;font-weight:600;font-size:11px}
+.ev-tool_call{background:#e0f2fe;color:#075985}.ev-llm_call{background:#ede9fe;color:#5b21b6}.ev-decision{background:#e0e7ff;color:#3730a3}
+.ev-escalation,.ev-guard,.ev-loop_warning{background:#fef3c7;color:#92400e}.ev-tool_retry,.ev-error{background:#fee2e2;color:#991b1b}
+.ev-refund_created,.ev-outcome{background:#dcfce7;color:#166534}.ev-human_decision{background:#fce7f3;color:#9d174d}.ev-case_started{background:#f1f5f9;color:#334155}
+.score{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:700}.lvl-low{background:#dcfce7;color:#166534}.lvl-medium{background:#fef3c7;color:#92400e}.lvl-high{background:#fee2e2;color:#991b1b}
+.meter{height:8px;border-radius:99px;background:#eef0f7;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444)}
+.msg{font-size:15px;background:linear-gradient(135deg,#eef2ff,#fdf4ff);border-radius:10px;padding:12px 14px;margin:6px 0 4px}
 """
 
 
 def page(title: str, body: str) -> HTMLResponse:
     return HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8"><title>{html.escape(title)} · ResolveAI</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body>
-<header><b>ResolveAI</b><a href="/">Overview</a><a href="/queue">Review queue</a><a href="/cases">All cases</a><a href="/new">New request</a></header>
+<header><b><span></span>ResolveAI</b><a href="/">Overview</a><a href="/queue">Review queue</a><a href="/cases">All cases</a><a href="/new">New request</a></header>
 <main>{body}</main></body></html>""")
 
 
@@ -53,6 +70,10 @@ e = html.escape
 
 def pill(status: str) -> str:
     return f'<span class="pill {e(status or "")}">{e((status or "").replace("_", " "))}</span>'
+
+
+def act(a) -> str:
+    return f'<span class="act {e(a)}">{e(a.replace("_", " "))}</span>' if a else ""
 
 
 def money(v) -> str:
@@ -64,7 +85,7 @@ def cases_table(cases: list[dict]) -> str:
         return '<div class="card muted">Nothing here.</div>'
     rows = "".join(
         f"<tr><td><a href='/cases/{e(c['case_id'])}'>{e(c['case_id'])}</a></td><td>{e(c['customer_id'])}</td>"
-        f"<td>{e(c['message'][:90])}</td><td>{pill(c['status'])}</td><td>{e(c['action'] or '')}</td>"
+        f"<td>{e(c['message'][:90])}</td><td>{pill(c['status'])}</td><td>{act(c['action'])}</td>"
         f"<td class='num'>{money(c['amount'])}</td><td>{'<br>'.join(e(r) for r in c['escalation_reasons'][:2])}</td></tr>"
         for c in cases)
     return ("<table><tr><th>Case</th><th>Customer</th><th>Request</th><th>Status</th><th>Action</th>"
@@ -79,7 +100,10 @@ def overview():
              ("Tool success", f"{(m.get('tool_call_success_rate') or 0):.1%}"), ("Avg steps", m.get("avg_steps_per_case", 0)),
              ("p50 decision", f"{m.get('latency_ms_p50', 0)} ms"),
              ("Cost / resolution", money(m.get("cost_per_resolution_usd")) or "–")] if m.get("cases") else []
-    t = "".join(f"<div class='card tile'><div class='v'>{e(str(v))}</div><div class='l'>{e(l)}</div></div>" for l, v in tiles)
+    grads = [("#6366f1", "#8b5cf6"), ("#10b981", "#059669"), ("#f59e0b", "#ea580c"), ("#ec4899", "#db2777"),
+             ("#0ea5e9", "#0284c7"), ("#8b5cf6", "#7c3aed"), ("#14b8a6", "#0d9488"), ("#f43f5e", "#e11d48")]
+    t = "".join(f"<div class='card tile' style='--c1:{c1};--c2:{c2}'><div class='v'>{e(str(v))}</div><div class='l'>{e(l)}</div></div>"
+                for (l, v), (c1, c2) in zip(tiles, grads))
     return page("Overview", f"<div class='tiles'>{t}</div><h2>Waiting for review</h2>"
                 + cases_table(service.list_cases("awaiting_human")) + "<h2>Recent cases</h2>"
                 + cases_table(service.list_cases()[:15]))
@@ -95,11 +119,23 @@ def all_cases():
     return page("All cases", "<h2>All cases</h2>" + cases_table(service.list_cases()))
 
 
+def _fmt(k: str, v) -> str:
+    if k == "action" and v:
+        return act(v)
+    if k in ("amount", "total", "refundable_balance", "lifetime_value", "shipping_fee") and isinstance(v, (int, float)):
+        return f"<b>{money(v)}</b>"
+    if k == "confidence" and isinstance(v, (int, float)):
+        return f"<b>{v:.0%}</b><div class='meter' style='max-width:160px'><i style='width:{int(v*100)}%;background:linear-gradient(90deg,#a5b4fc,#4f46e5)'></i></div>"
+    if isinstance(v, bool):
+        return act("full_refund").replace("full refund", "yes") if v else act("deny").replace("deny", "no")
+    return e(json.dumps(v, default=str) if isinstance(v, (list, dict)) else str(v))
+
+
 def _kv(d: dict | None, keys: list[str]) -> str:
     if not d:
         return "<span class='muted'>not collected</span>"
     return "<table class='tl'>" + "".join(
-        f"<tr><td class='muted'>{e(k)}</td><td>{e(json.dumps(d.get(k), default=str) if isinstance(d.get(k), (list, dict)) else str(d.get(k)))}</td></tr>"
+        f"<tr><td class='muted'>{e(k)}</td><td>{_fmt(k, d.get(k))}</td></tr>"
         for k in keys if k in d) + "</table>"
 
 
@@ -114,28 +150,33 @@ def case_detail(case_id: str):
     decide = ""
     if c["status"] == "awaiting_human":
         default_amt = rec.get("amount") or pol.get("amount") or 0
-        decide = f"""<h2>Decision</h2><div class='card'><form class='decide' method='post' action='/cases/{e(case_id)}/decision'>
+        decide = f"""<h2 style='--c:var(--amber)'>Decision</h2><div class='card accent' style='--c:var(--amber)'><form class='decide' method='post' action='/cases/{e(case_id)}/decision'>
 <label>Reviewer<input name='reviewer' required placeholder='your name'></label>
 <label>Refund amount<input name='amount' type='number' step='0.01' min='0' value='{default_amt}'></label>
 <label style='flex:1'>Note<input name='note' placeholder='reason for the decision'></label>
 <button class='approve' name='decision' value='approve'>Approve refund</button>
 <button class='reject' name='decision' value='reject'>Reject</button></form></div>"""
     timeline = "".join(
-        f"<tr><td class='muted'>{e(x['ts'][11:19])}</td><td>{e(x['type'])}</td><td>{e(x['node'])}</td>"
+        f"<tr><td class='muted'>{e(x['ts'][11:19])}</td><td><span class='ev ev-{e(x['type'])}'>{e(x['type'].replace('_', ' '))}</span></td><td>{e(x['node'])}</td>"
         f"<td><pre>{e(json.dumps({k: v for k, v in x['payload'].items() if k != 'result'}, default=str)[:400])}</pre></td></tr>"
         for x in events_for(case_id))
     order = ev.get("order") or {}
+    fr = ev.get("fraud")
+    fraud_html = (f"<span class='score lvl-{e(fr['level'])}'>{fr['score']:.2f} · {e(fr['level'])} risk</span>"
+                  f"<div class='meter'><i style='width:{int(fr['score']*100)}%'></i></div>"
+                  + "".join(f"<div class='muted' style='margin-top:6px'>• {e(sig)}</div>" for sig in fr["signals"])
+                  ) if fr else "<span class='muted'>not collected</span>"
     body = f"""<h2>{e(case_id)} {pill(c['status'])}</h2>
-<div class='card'><div class='muted'>Customer {e(c['customer_id'])} wrote:</div><p>{e(c['message'])}</p>
+<div class='card'><div class='muted'>Customer {e(c['customer_id'])} wrote:</div><div class='msg'>{e(c['message'])}</div>
 {('<b>Why this was escalated</b><ul class="reasons">' + reasons + '</ul>') if reasons else ''}</div>
 {decide}
-<div class='grid2'><div><h2>Agent recommendation</h2><div class='card'>{_kv(rec, ['action','amount','confidence','policy_clauses','rationale','customer_reply'])}</div>
-<h2>Policy engine</h2><div class='card'>{_kv(pol, ['action','amount','eligible','clauses','reason','refundable_balance'])}</div></div>
-<div><h2>Order</h2><div class='card'>{_kv(order, ['order_id','customer_id','status','carrier_status','total','shipping_fee','days_since_delivery','already_refunded','items'])}</div>
-<h2>Customer</h2><div class='card'>{_kv(ev.get('customer'), ['name','tier','account_age_days','order_count','lifetime_value','refunds_last_90_days','chargebacks'])}</div>
-<h2>Fraud check</h2><div class='card'>{_kv(ev.get('fraud'), ['score','level','signals'])}</div></div></div>
-<h2>Outcome</h2><div class='card'>{_kv(st.get('outcome'), ['status','action','amount','refund_id','resolved_by','error'])}</div>
-<h2>Audit trail</h2><table class='tl'>{timeline}</table>"""
+<div class='grid2'><div><h2 style='--c:var(--indigo)'>Agent recommendation</h2><div class='card accent' style='--c:var(--indigo)'>{_kv(rec, ['action','amount','confidence','policy_clauses','rationale','customer_reply'])}</div>
+<h2 style='--c:var(--violet)'>Policy engine</h2><div class='card accent' style='--c:var(--violet)'>{_kv(pol, ['action','amount','eligible','clauses','reason','refundable_balance'])}</div></div>
+<div><h2 style='--c:var(--sky)'>Order</h2><div class='card accent' style='--c:var(--sky)'>{_kv(order, ['order_id','customer_id','status','carrier_status','total','shipping_fee','days_since_delivery','already_refunded','items'])}</div>
+<h2 style='--c:var(--teal)'>Customer</h2><div class='card accent' style='--c:var(--teal)'>{_kv(ev.get('customer'), ['name','tier','account_age_days','order_count','lifetime_value','refunds_last_90_days','chargebacks'])}</div>
+<h2 style='--c:var(--red)'>Fraud check</h2><div class='card accent' style='--c:var(--red)'>{fraud_html}</div></div></div>
+<h2 style='--c:var(--green)'>Outcome</h2><div class='card accent' style='--c:var(--green)'>{_kv(st.get('outcome'), ['status','action','amount','refund_id','resolved_by','error'])}</div>
+<h2 style='--c:var(--pink)'>Audit trail</h2><table class='tl'>{timeline}</table>"""
     return page(case_id, body)
 
 
