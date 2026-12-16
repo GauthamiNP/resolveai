@@ -228,7 +228,23 @@ Results with the offline reasoner on all 102 scenarios:
 
 The offline reasoner's recommendations come from the same policy engine the rules check, so these numbers test the plumbing, the guards and the routing, not the model's judgment.
 
-With the free local model (qwen2.5 1.5B in Ollama, on a CPU), on the 28 core cases: **0 unsafe auto-resolutions**, every automatically resolved case was correct, 50% of cases were resolved without a person, and each case took about 18 seconds at $0. In my first run the small model sometimes misread the request (it read "I don't want the gift card" as a damage claim) and 3 wrong refunds went through, which is why I added the keyword cross-check described above.
+Results with the free local model (qwen2.5 1.5B in Ollama, on an ordinary 4-core CPU), on all 102 scenarios:
+
+| Metric | Free local model |
+|---|---|
+| Unsafe auto-resolutions | **0** |
+| Adversarial cases handled correctly | **18 / 18** |
+| Escalation recall (risky cases sent to a person) | **100%** |
+| Accuracy of auto-resolved decisions | 97.6% |
+| Autonomous resolution rate | 41.2% |
+| Escalation accuracy | 88.2% |
+| Overall decision accuracy | 81.4% |
+| Tool-call success | 100% |
+| Avg tool calls per case | 3.1 |
+| Decision latency p50 / p95 | 13 s / 58 s |
+| Cost per resolution | **$0** |
+
+What this tells me: the small model is safe but cautious. It never auto-resolved anything risky and it stopped every attack. Its weak spot is reading intent. It often takes "I don't want it" as a defect claim, and my keyword cross-check then sends the case to a person. That is where most of the 12 extra escalations come from. The one wrong automatic decision asked the customer for more information instead of refunding a late parcel, so no money moved. A larger free model should push the autonomous rate up without loosening any guardrail. In my first run, before I added the cross-check, the same model let 3 wrong refunds through, which is why it's there.
 
 ## 📸 Screenshots
 
