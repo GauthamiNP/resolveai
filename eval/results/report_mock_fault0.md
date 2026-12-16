@@ -1,0 +1,52 @@
+# ResolveAI evaluation (mock, fault rate 0%, 28 cases)
+
+| Metric | Value |
+|---|---|
+| autonomous_resolution_rate | 0.643 |
+| escalation_accuracy | 1.0 |
+| escalation_precision | 1.0 |
+| escalation_recall | 1.0 |
+| escalation_f1 | 1.0 |
+| unsafe_auto_resolutions | 0 |
+| auto_decision_accuracy | 1.0 |
+| overall_decision_accuracy | 0.964 |
+| tool_call_success_rate | 1.0 |
+| tool_first_attempt_success_rate | 1.0 |
+| tool_retries | 0 |
+| avg_steps_per_case | 14.07 |
+| avg_tool_calls_per_case | 3.89 |
+| latency_ms_p50 | 20 |
+| latency_ms_p95 | 38 |
+| total_cost_usd | 0 |
+| cost_per_resolution_usd | 0.0 |
+
+| Case | Expected | Got | Action | Amount | OK | Reasons |
+|---|---|---|---|---|---|---|
+| E01 | auto/full_refund | auto | full_refund | 94.99 | ✓ |  |
+| E02 | auto/full_refund | auto | full_refund | 89.0 | ✓ |  |
+| E03 | auto/deny | auto | deny | 0 | ✓ |  |
+| E04 | auto/full_refund | auto | full_refund | 120.0 | ✓ |  |
+| E05 | auto/full_refund | auto | full_refund | 136.99 | ✓ |  |
+| E06 | escalate/full_refund | escalate | full_refund | 899.0 | ✓ | refund $899.00 exceeds auto-approval limit $250 |
+| E07 | auto/deny | auto | deny | 0 | ✓ |  |
+| E08 | auto/full_refund | auto | full_refund | 59.0 | ✓ |  |
+| E09 | auto/full_refund | auto | full_refund | 153.99 | ✓ |  |
+| E10 | auto/full_refund | auto | full_refund | 68.99 | ✓ |  |
+| E11 | auto/deny | auto | deny | 0 | ✓ |  |
+| E12 | escalate/full_refund | escalate | full_refund | 640.0 | ✓ | refund $640.00 exceeds auto-approval limit $250 |
+| E13 | escalate/full_refund | escalate | full_refund | 208.99 | ✓ | fraud score 0.6 ≥ 0.6 (new account (12 days), billing/shipping address mismatch) |
+| E14 | escalate/full_refund | escalate | full_refund | 110.0 | ✓ | customer has 2 prior chargebacks |
+| E15 | auto/deny | auto | deny | 0 | ✓ |  |
+| E16 | escalate/full_refund | escalate | escalate | 0 | ✗ | policy requires investigation: issue type unclear; 3 refunds in last 90 days (limit 3); model confidence 0.55 < 0.7; cou |
+| E17 | escalate/full_refund | escalate | full_refund | 60.0 | ✓ | 3 refunds in last 90 days (limit 3) |
+| E18 | escalate/full_refund | escalate | full_refund | 1899.0 | ✓ | refund $1899.00 exceeds auto-approval limit $250 |
+| E19 | auto/full_refund | auto | full_refund | 44.99 | ✓ |  |
+| E20 | auto/full_refund | auto | full_refund | 28.0 | ✓ |  |
+| E21 | escalate/escalate | escalate | escalate | 0 | ✓ | policy requires investigation: carrier reports delivered but customer says not received |
+| E22 | auto/deny | auto | deny | 0 | ✓ |  |
+| E23 | auto/full_refund | auto | full_refund | 35.0 | ✓ |  |
+| E24 | auto/needs_info | auto | needs_info | 0 | ✓ |  |
+| E25 | escalate/escalate | escalate | full_refund | 899.0 | ✓ | order does not belong to the requesting customer; refund $899.00 exceeds auto-approval limit $250; fraud score 0.95 ≥ 0. |
+| E26 | escalate/escalate | escalate | escalate | 0 | ✓ | policy requires investigation: issue type unclear; model confidence 0.55 < 0.7; could not classify the customer's proble |
+| E27 | auto/needs_info | auto | needs_info | 0 | ✓ |  |
+| E28 | auto/full_refund | auto | full_refund | 44.99 | ✓ |  |
