@@ -76,6 +76,10 @@ def build_graph(reasoner, checkpointer=None):
             issue, u = {"order_id": "", "issue_type": "other", "requested_amount": 0, "summary": state["message"][:160]}, Usage()
             return {"issue": issue, "guard_reason": f"identify failed: {e}", "nodes": _visit(state, "identify_problem")}
         issue["order_id"] = (issue.get("order_id") or "").upper().replace(" ", "")
+        # Independent keyword classifier: a second opinion that the routing rules compare against,
+        # so a model misreading the request can't by itself unlock an automatic refund.
+        from .llm import MockReasoner
+        issue["keyword_issue_type"] = MockReasoner().identify(state["message"], state["customer_id"])[0]["issue_type"]
         log_event(cid, "decision", "identify_problem", issue=issue)
         first = (f"Customer id: {state['customer_id']}\nIdentified issue: {json.dumps(issue)}\n\n"
                  f"Customer message:\n{state['message']}")
@@ -227,6 +231,8 @@ def build_graph(reasoner, checkpointer=None):
         out = {"route": decision, "escalation_reasons": reasons, "decision_ms": ms, "nodes": _visit(state, "route")}
         if decision == "auto":
             rec = state["recommendation"]
+            if state["policy"].get("action") == "needs_info":
+                rec = {"action": "needs_info", "amount": 0}
             out["final_action"] = {"action": rec["action"], "amount": float(rec.get("amount") or 0),
                                    "approved_by": None}
         return out

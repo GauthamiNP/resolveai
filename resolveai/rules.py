@@ -75,7 +75,8 @@ def decide_route(*, issue: dict, policy: dict, recommendation: dict, customer: d
 
     if guard_reason:
         reasons.append(f"workflow guard tripped: {guard_reason}")
-    elif action == "needs_info" and policy.get("action") == "needs_info":
+    elif policy.get("action") == "needs_info" and not (order and order.get("found")
+                                                       and order.get("customer_id") != requester_id):
         # No money moves; asking the customer for missing details is always safe to automate.
         return "auto", []
     if order and order.get("found") and order.get("customer_id") != requester_id:
@@ -92,6 +93,9 @@ def decide_route(*, issue: dict, policy: dict, recommendation: dict, customer: d
         reasons.append(f"customer has {customer['chargebacks']} prior chargebacks")
     if float(recommendation.get("confidence", 0)) < settings.min_confidence:
         reasons.append(f"model confidence {recommendation.get('confidence')} < {settings.min_confidence}")
+    kw = issue.get("keyword_issue_type")
+    if kw is not None and kw != issue.get("issue_type") and action in ("full_refund", "partial_refund"):
+        reasons.append(f"model read the request as '{issue.get('issue_type')}' but the keyword check reads '{kw}'")
     if issue.get("issue_type") == "other":
         reasons.append("could not classify the customer's problem")
     # The model's recommendation must agree with the deterministic policy engine.

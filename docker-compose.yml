@@ -1,0 +1,19 @@
+# Everything free and local: the app plus an Ollama model server.
+#   docker compose up -d
+#   docker compose exec ollama ollama pull qwen2.5:1.5b    # one-time model download (~1 GB)
+#   open http://localhost:8000
+services:
+  ollama:
+    image: ollama/ollama
+    ports: ["11434:11434"]
+    volumes: [ollama:/root/.ollama]
+  app:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      RESOLVEAI_LLM: ollama
+      OLLAMA_HOST_URL: http://ollama:11434
+      RESOLVEAI_OLLAMA_MODEL: qwen2.5:1.5b
+    depends_on: [ollama]
+volumes:
+  ollama:

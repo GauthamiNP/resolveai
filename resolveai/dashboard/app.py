@@ -16,6 +16,14 @@ from ..audit import events_for
 
 app = FastAPI(title="ResolveAI Operator Dashboard")
 
+
+@app.on_event("startup")
+def _seed_if_empty() -> None:
+    # Free hosts give an empty disk on every deploy: load the demo store so the app works immediately.
+    if not db.row("SELECT 1 AS x FROM customers LIMIT 1"):
+        from ..seed import seed
+        seed()
+
 CSS = """
 :root{--bg:#f4f5fb;--card:#fff;--ink:#1b1d2e;--mute:#6a6f86;--line:#e6e8f2;
 --indigo:#4f46e5;--violet:#8b5cf6;--pink:#ec4899;--teal:#0d9488;--sky:#0284c7;--amber:#d97706;--green:#16a34a;--red:#dc2626}

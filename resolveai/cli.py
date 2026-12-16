@@ -20,7 +20,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("seed")
     r = sub.add_parser("run"); r.add_argument("customer_id"); r.add_argument("message")
-    r.add_argument("--llm", choices=["auto", "mock", "claude"], default=None)
+    r.add_argument("--llm", choices=["auto", "mock", "ollama", "claude"], default=None)
     sub.add_parser("queue")
     d = sub.add_parser("decide"); d.add_argument("case_id"); d.add_argument("decision", choices=["approve", "reject"])
     d.add_argument("--reviewer", required=True); d.add_argument("--note", default=""); d.add_argument("--amount", type=float)

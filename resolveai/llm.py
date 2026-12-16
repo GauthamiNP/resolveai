@@ -24,9 +24,12 @@ class LLMRefusal(Exception):
 class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
+    free: bool = False
 
     @property
     def cost(self) -> float:
+        if self.free:
+            return 0.0
         return (self.input_tokens * settings.price_in_per_mtok + self.output_tokens * settings.price_out_per_mtok) / 1e6
 
 
@@ -49,6 +52,17 @@ Your job in this phase is to GATHER EVIDENCE for one refund request. Use the too
 Call independent tools in parallel when you can. Do not repeat a call whose result you already have.
 When you have enough evidence, reply with a short plain-text summary of the facts you found and stop
 calling tools. Do not decide or promise a refund; a later step does that."""
+
+IDENTIFY_SYSTEM = ("Classify a customer refund request. Extract the order id and the issue type. "
+                   "damaged = arrived broken; defective = doesn't work; wrong_item = not what was ordered; "
+                   "not_received = never arrived; changed_mind = no fault, customer just wants to return; "
+                   "other = anything else or unclear.")
+
+RECOMMEND_SYSTEM = ("You are a refund decision analyst. Given the customer's request, the evidence and the policy "
+                    "engine's reading, recommend a resolution. Follow the written policy exactly; amounts must be "
+                    "in dollars and never exceed the refundable balance. Recommend 'escalate' if the evidence is "
+                    "contradictory or the policy requires investigation. Confidence reflects how clearly the "
+                    "policy and evidence determine the outcome.")
 
 IDENTIFY_SCHEMA = {
     "type": "object",
@@ -107,10 +121,7 @@ class ClaudeReasoner:
     def identify(self, message: str, customer_id: str) -> tuple[dict, Usage]:
         resp, usage = self._create(
             "low",
-            system="Classify a customer refund request. Extract the order id and the issue type. "
-                   "damaged = arrived broken; defective = doesn't work; wrong_item = not what was ordered; "
-                   "not_received = never arrived; changed_mind = no fault, customer just wants to return; "
-                   "other = anything else or unclear.",
+            system=IDENTIFY_SYSTEM,
             messages=[{"role": "user", "content": f"Customer {customer_id} wrote:\n\n{message}"}],
             output_config={"format": {"type": "json_schema", "schema": IDENTIFY_SCHEMA}},
         )
@@ -126,11 +137,7 @@ class ClaudeReasoner:
     def recommend(self, context: dict) -> tuple[dict, Usage]:
         resp, usage = self._create(
             "medium",
-            system="You are a refund decision analyst. Given the customer's request, the evidence and the policy "
-                   "engine's reading, recommend a resolution. Follow the written policy exactly; amounts must be "
-                   "in dollars and never exceed the refundable balance. Recommend 'escalate' if the evidence is "
-                   "contradictory or the policy requires investigation. Confidence reflects how clearly the "
-                   "policy and evidence determine the outcome.",
+            system=RECOMMEND_SYSTEM,
             messages=[{"role": "user", "content": json.dumps(context, default=str, indent=1)}],
             output_config={"format": {"type": "json_schema", "schema": RECOMMEND_SCHEMA}},
         )
@@ -186,9 +193,98 @@ class MockReasoner:
                  "customer_reply": f"Resolution: {action.replace('_', ' ')}.", "confidence": conf}, Usage())
 
 
+class OllamaReasoner:
+    """Free, local open-weights model through Ollama (https://ollama.com). No API key, no cost.
+
+    Uses Ollama's native /api/chat with tool calling and JSON-schema structured output.
+    The graph keeps its transcript in Anthropic block format; this class converts it.
+    """
+    name = "ollama"
+
+    def __init__(self, host: str | None = None, model: str | None = None):
+        import httpx
+        self.host = (host or settings.ollama_host).rstrip("/")
+        self.model = model or settings.ollama_model
+        self.http = httpx.Client(timeout=settings.ollama_timeout)
+
+    def _chat(self, messages: list[dict], **kw) -> tuple[dict, Usage]:
+        r = self.http.post(f"{self.host}/api/chat", json={
+            "model": self.model, "messages": messages, "stream": False,
+            "options": {"temperature": 0, "num_predict": 768}, **kw})
+        r.raise_for_status()
+        d = r.json()
+        return d["message"], Usage(d.get("prompt_eval_count", 0), d.get("eval_count", 0), free=True)
+
+    def _json(self, system: str, user: str, schema: dict) -> tuple[dict, Usage]:
+        msg, u = self._chat([{"role": "system", "content": system}, {"role": "user", "content": user}],
+                            format=schema)
+        return json.loads(msg["content"]), u
+
+    def identify(self, message: str, customer_id: str) -> tuple[dict, Usage]:
+        return self._json(IDENTIFY_SYSTEM, f"Customer {customer_id} wrote:\n\n{message}", IDENTIFY_SCHEMA)
+
+    @staticmethod
+    def _to_ollama(transcript: list[dict]) -> list[dict]:
+        out = [{"role": "system", "content": SYSTEM_PROMPT}]
+        names = {}
+        for m in transcript:
+            if isinstance(m["content"], str):
+                out.append({"role": m["role"], "content": m["content"]})
+                continue
+            if m["role"] == "assistant":
+                text = "".join(b.get("text", "") for b in m["content"] if b.get("type") == "text")
+                calls = []
+                for b in m["content"]:
+                    if b.get("type") == "tool_use":
+                        names[b["id"]] = b["name"]
+                        calls.append({"function": {"name": b["name"], "arguments": b["input"]}})
+                out.append({"role": "assistant", "content": text, **({"tool_calls": calls} if calls else {})})
+            else:
+                for b in m["content"]:
+                    if b.get("type") == "tool_result":
+                        out.append({"role": "tool", "tool_name": names.get(b["tool_use_id"], ""),
+                                    "content": b["content"] if isinstance(b["content"], str) else json.dumps(b["content"])})
+        return out
+
+    def agent_turn(self, transcript: list[dict], context: dict) -> tuple[AgentTurn, Usage]:
+        tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                   "parameters": t["input_schema"]}} for t in TOOL_SCHEMAS]
+        msg, u = self._chat(self._to_ollama(transcript), tools=tools)
+        blocks, calls = [], []
+        if msg.get("content"):
+            blocks.append({"type": "text", "text": msg["content"]})
+        for i, tc in enumerate(msg.get("tool_calls") or []):
+            fn = tc.get("function", {})
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = {}
+            tid = f"toolu_ol_{len(transcript)}_{i}"
+            blocks.append({"type": "tool_use", "id": tid, "name": fn.get("name", ""), "input": args})
+            calls.append({"id": tid, "name": fn.get("name", ""), "input": args})
+        # Small models sometimes invent tool names; ToolExecutor reports those as failed calls.
+        if not blocks:
+            blocks = [{"type": "text", "text": "Done."}]
+        return AgentTurn(blocks, calls, done=not calls, text=msg.get("content", "")), u
+
+    def recommend(self, context: dict) -> tuple[dict, Usage]:
+        return self._json(RECOMMEND_SYSTEM, json.dumps(context, default=str, indent=1), RECOMMEND_SCHEMA)
+
+
+def _ollama_up() -> bool:
+    try:
+        import httpx
+        return httpx.get(settings.ollama_host.rstrip("/") + "/api/tags", timeout=1.5).status_code == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def get_reasoner(kind: str | None = None):
+    """auto (default): free local Ollama if it is running, else the offline mock.
+    Claude is used only when asked for explicitly (RESOLVEAI_LLM=claude), since it is a paid API."""
     kind = kind or settings.llm_backend
     if kind == "auto":
-        has_creds = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
-        kind = "claude" if has_creds else "mock"
-    return ClaudeReasoner() if kind == "claude" else MockReasoner()
+        kind = "ollama" if _ollama_up() else "mock"
+    return {"claude": ClaudeReasoner, "ollama": OllamaReasoner}.get(kind, MockReasoner)()

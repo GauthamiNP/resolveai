@@ -15,8 +15,8 @@
 | tool_retries | 0 |
 | avg_steps_per_case | 14.07 |
 | avg_tool_calls_per_case | 3.89 |
-| latency_ms_p50 | 20 |
-| latency_ms_p95 | 38 |
+| latency_ms_p50 | 18 |
+| latency_ms_p95 | 20 |
 | total_cost_usd | 0 |
 | cost_per_resolution_usd | 0.0 |
 

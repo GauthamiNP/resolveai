@@ -100,7 +100,7 @@ def to_markdown(r: dict) -> str:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--llm", default="mock", choices=["mock", "claude"])
+    ap.add_argument("--llm", default="mock", choices=["mock", "ollama", "claude"])
     ap.add_argument("--fault-rate", type=float, default=0.0)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--out", default=str(ROOT / "eval" / "results"))
