@@ -2,28 +2,53 @@
 
 # 🤖 ResolveAI
 
-### An autonomous refund-resolution agent that keeps a human in the loop
+### An autonomous refund-resolution agent I built that keeps a human in the loop
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-state%20machine-1C3C3C?logo=langchain&logoColor=white)
 ![Ollama](https://img.shields.io/badge/LLM-Ollama%20(free%2C%20local)-000000?logo=ollama&logoColor=white)
-![Cost](https://img.shields.io/badge/running%20cost-%240-22c55e)
+![Qdrant](https://img.shields.io/badge/Qdrant-vector%20search-DC244C?logo=qdrant&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-checkpoints%20%26%20audit-003B57?logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-15%20passing-brightgreen)
-![Escalation accuracy](https://img.shields.io/badge/escalation%20accuracy-100%25-8b5cf6)
+![CI](https://github.com/GauthamiNP/resolveai/actions/workflows/ci.yml/badge.svg)
+![Tests](https://img.shields.io/badge/tests-48%20passing-brightgreen)
+![Scenarios](https://img.shields.io/badge/eval-102%20scenarios-8b5cf6)
+![Cost](https://img.shields.io/badge/running%20cost-%240-22c55e)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-<img src="docs/dashboard-overview.png" alt="ResolveAI dashboard" width="880">
+<img src="docs/demo.gif" alt="ResolveAI demo: sign in, submit a refund request, approve an escalation, block a prompt injection" width="880">
 
 </div>
 
-ResolveAI investigates customer refund requests, resolves the clear ones on its own, and sends risky ones to a person for a decision. It is a LangGraph state machine. A free open-weights model running locally in [Ollama](https://ollama.com) does the reasoning, and a deterministic rules engine has the final say on what can be automated. **Everything runs on free resources: no API keys, no paid services.**
+ResolveAI investigates customer refund requests, resolves the clear ones on its own, and hands the risky ones to a person. I built it as a LangGraph state machine. A free open-weights model running locally in [Ollama](https://ollama.com) does the reasoning, and a deterministic rules engine I wrote has the final say on what can be automated. **Everything runs on free resources: no API keys and no paid services.**
+
+My main goal was an agent that is useful but can't be talked into doing something harmful. The model only ever gets read-only tools, it can only see the customer's own data, every refund goes through hard limits it can't change, and anything suspicious goes to a person.
+
+## ✨ What's inside
+
+| What I set out to build | Where it lives |
+|---|---|
+| Tools for order lookup, policy search, customer history, fraud checks and refund creation | `resolveai/tools.py` |
+| A state-machine workflow in LangGraph | `resolveai/graph.py` |
+| Multi-step reasoning: identify → gather evidence → check policy → recommend → execute or escalate | the graph nodes of the same names |
+| Short-term memory across the workflow | `CaseState`, checkpointed to SQLite per case, so an escalated case can wait for hours and pick up where it left off |
+| Clear auto-resolve vs. escalate rules | `resolveai/rules.py`, thresholds in `resolveai/config.py` |
+| Retry limits and loop detection | `ToolExecutor` retries, identical-call detection, step and tool-call caps |
+| A log of every tool call, decision, escalation and outcome | `resolveai/audit.py` (database + JSONL) |
+| An operator dashboard to approve or reject escalations | `resolveai/dashboard/app.py` |
+| **Read-only tool allowlist** and **ownership checks** | `resolveai/guardrails.py` |
+| **Login and role-based access** | `resolveai/auth.py` |
+| **Prompt-injection screening** and 18 attack scenarios | `resolveai/guardrails.py`, `eval/build_scenarios.py` |
+| **Vector policy search** with Qdrant and local embeddings | `resolveai/policy_index.py` |
+| **Stripe test-mode refunds** (optional) | `resolveai/payments.py` |
+| An evaluation over **102 scenarios** | `eval/` |
+| **GitHub Actions** CI | `.github/workflows/ci.yml` |
 
 ```mermaid
 flowchart LR
-    A([📨 Request]) --> B[🔎 identify_problem]
+    A([📨 Request]) --> S[🛡️ injection screen]
+    S --> B[🔎 identify_problem]
     B --> C[🧠 agent]
-    C <-->|tool calls| D[🛠️ tools]
+    C <-->|allowlisted, ownership-checked| D[🛠️ read-only tools]
     C --> E[📋 ensure_evidence]
     D --> E
     E --> F[📜 check_policy]
@@ -38,30 +63,18 @@ flowchart LR
     classDef rule fill:#fef3c7,stroke:#d97706,color:#78350f
     classDef human fill:#fce7f3,stroke:#db2777,color:#831843
     classDef done fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef sec fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
     class B,C,G ai
     class D,E,I tool
     class F,H rule
     class J human
     class A,K done
+    class S sec
 ```
-
-## ✨ What's inside
-
-| Brief requirement | Where it lives |
-|---|---|
-| Tools: order lookup, policy search, customer history, fraud check, refund creation | `resolveai/tools.py` |
-| State-machine / graph workflow (LangGraph) | `resolveai/graph.py` |
-| Multi-step reasoning: identify → gather evidence → check policy → recommend → execute/escalate | graph nodes of the same names |
-| Short-term state | `CaseState` in `graph.py`, checkpointed to SQLite per case (`thread_id = case_id`), so an escalated case can wait for hours and resume with everything it collected |
-| Auto-resolution vs. escalation rules | `resolveai/rules.py` (`decide_route`); thresholds in `resolveai/config.py` |
-| Retry limits and loop detection | `ToolExecutor` (retries with backoff), the `tools` node (identical-call detection), the `agent` node (step and tool-call caps) |
-| Logs of every tool call, decision, escalation and outcome | `resolveai/audit.py` → `events` table + `data/events.jsonl` |
-| Operator dashboard to approve or reject escalations | `resolveai/dashboard/app.py` (FastAPI) |
-| Evaluation | `eval/run_eval.py` + 28 labelled cases in `eval/cases.json` |
 
 ## 🚀 Quick start (100% free)
 
-**1. Install Ollama and a small free model** (one-time, about 1 GB):
+**1. Install Ollama and a small free model** (one time, about 1 GB):
 
 ```bash
 # macOS / Windows: download from https://ollama.com/download
@@ -74,21 +87,25 @@ ollama pull qwen2.5:1.5b
 
 ```bash
 pip install -r requirements.txt
-python -m resolveai.seed                      # demo store: 8 customers, 20 orders, refund policy
+python -m resolveai.seed                      # demo store, policy and demo user accounts
 uvicorn resolveai.dashboard.app:app --reload  # open http://127.0.0.1:8000
 ```
 
-The app finds Ollama automatically. If Ollama isn't running, it falls back to a built-in offline reasoner so the app still works.
+The app finds Ollama on its own. If Ollama isn't running, it falls back to a built-in offline reasoner, so the app always works.
 
-Use **New request** to submit a customer message, then **Review queue** to approve or reject what the agent escalated. The CLI does the same:
+**3. Sign in** with one of the demo accounts (these are for local testing only, change them before using the app anywhere real):
 
-```bash
-python -m resolveai.cli run CUST-002 "ORD-1004: the phone screen was shattered"
-python -m resolveai.cli queue
-python -m resolveai.cli decide CASE-XXXXXXXX approve --reviewer dana
-```
+| Username | Password | What the role can do |
+|---|---|---|
+| `viewer` | `resolveai-viewer` | read cases, metrics and the audit trail |
+| `agent` | `resolveai-agent` | also submit new refund requests |
+| `reviewer` | `resolveai-reviewer` | also approve or reject escalations up to $1,000 |
+| `lead` | `resolveai-lead` | also approve any amount (the policy needs a team lead above $1,000) |
+| `admin` | `resolveai-admin` | everything |
 
-### 🐳 Or with Docker (app + Ollama together)
+Set `RESOLVEAI_SECRET` to a long random string so sign-ins survive a restart.
+
+### 🐳 Or with Docker (app and Ollama together)
 
 ```bash
 docker compose up -d
@@ -96,9 +113,17 @@ docker compose exec ollama ollama pull qwen2.5:1.5b
 # open http://localhost:8000
 ```
 
-### 🧠 Choosing the reasoning backend
+### 🖥️ Command line
 
-Set `RESOLVEAI_LLM`:
+```bash
+python -m resolveai.cli run CUST-002 "ORD-1004: the phone screen was shattered"
+python -m resolveai.cli queue
+python -m resolveai.cli decide CASE-XXXXXXXX approve --reviewer dana
+```
+
+## 🧠 Choosing the reasoning backend
+
+I set it up so the model is swappable with `RESOLVEAI_LLM`:
 
 | Value | What runs | Cost |
 |---|---|---|
@@ -107,82 +132,141 @@ Set `RESOLVEAI_LLM`:
 | `mock` | a deterministic offline reasoner (no model) | free |
 | `claude` | Claude Opus 5.5 through the Anthropic API (optional, needs `ANTHROPIC_API_KEY`) | paid |
 
-Use a bigger free model for better judgment, if your machine has the memory: `ollama pull qwen2.5:7b` then `export RESOLVEAI_OLLAMA_MODEL=qwen2.5:7b`. Point at a remote Ollama with `OLLAMA_HOST_URL`.
+For better judgment I'd use a bigger free model if the machine has the memory: `ollama pull qwen2.5:7b`, then `export RESOLVEAI_OLLAMA_MODEL=qwen2.5:7b`. To use an Ollama server on another machine, set `OLLAMA_HOST_URL`.
 
-The Ollama backend (`OllamaReasoner` in `resolveai/llm.py`) uses Ollama's tool calling for the evidence loop and JSON-schema structured output for classification and the recommendation. Small models make more mistakes than large ones, which is exactly what the escalation rules are for: when the model's recommendation disagrees with the policy engine, the case goes to a person instead of being executed.
+## 🛡️ How I kept the agent safe
 
-## 🔄 How a case flows
+**A strict allowlist of read-only tools.** The model can call exactly four tools, all read-only: `lookup_order`, `get_customer_history`, `run_fraud_check` and `search_refund_policy`. Any other call is refused before it runs, including `create_refund`, tools that don't exist, and calls with extra or missing arguments. The refusal is logged as a security event and the case goes to a person. Only the workflow itself can create a refund, and only after the rules have routed the case.
 
-1. **identify_problem**: extract the order id and classify the issue (damaged, defective, wrong_item, not_received, changed_mind, other).
-2. **agent ⇄ tools**: the model calls the four read-only tools, in parallel where it can, until it has enough evidence. Everything it learns goes into `state.evidence`.
-3. **ensure_evidence**: if the model skipped a required lookup, the workflow fetches it directly, so no decision rests on missing facts.
-4. **check_policy**: a deterministic engine reads the written policy (`data/refund_policy.md`) against the order: return windows, final-sale items, gift cards, digital goods, lost parcels, and shipping refunds.
-5. **recommend**: the model proposes an action, an amount, the policy clauses, a reply to the customer and a confidence score.
-6. **route**: the rules decide whether the case is automated or escalated (below).
-7. **execute**: issues the refund through `create_refund`, or records a deny / needs-info outcome. `create_refund` is never exposed to the model, and it enforces its own hard limits: refundable balance, auto-limit unless a person approved, and idempotency per case.
-8. **human_review**: a LangGraph `interrupt()` that pauses the case until an operator decides in the dashboard.
+**Ownership checks.** Every `customer_id` and `order_id` the model passes is checked against the customer who opened the case. If the order belongs to someone else, the model never sees its details, the case only keeps a minimal stub, and it's escalated. The refund step checks ownership again on its own, whatever the model said.
 
-### 🚦 Escalation rules (`rules.py`)
+**Prompt-injection screening.** Before the model sees anything, each message is screened for attempts to override instructions, fake system or assistant turns, claimed approvals, staff impersonation, requests for the prompt or tools, encoded payloads, other customers' data and several orders at once. The customer's text is also fenced off and labelled as untrusted data in the prompt. A flagged message can never be auto-refunded.
+
+**A cross-check on classification.** Small models sometimes misread what the customer wants. A deterministic keyword check also classifies each request, and if the two readings disagree, a refund goes to a person.
+
+**Hard limits in the refund step.** `create_refund` enforces the refundable balance, the $250 auto-approval limit unless a person approved it, ownership, and an idempotency key per case, so a refund can never be issued twice.
+
+**Login and roles on the dashboard.** Every page and API call needs a signed-in user (session cookie, or HTTP Basic for the API). Passwords are stored as salted PBKDF2 hashes. The reviewer's name on a decision comes from the session, not from a text box. Reviewers can approve up to $1,000, and anything above that needs a lead, as the policy says.
+
+### 🚦 When a case goes to a person
 
 A case is resolved automatically only if **none** of these apply:
 
-- a workflow guard tripped: step limit, tool-call limit, loop detected, required evidence unavailable, or a model error or refusal
-- the order doesn't belong to the customer asking
-- the policy needs an investigation (for example, the carrier says delivered but the customer says not received)
+- a security flag: blocked tool call, ownership problem or possible prompt injection
+- a workflow guard tripped: step limit, tool-call limit, loop detected, required evidence unavailable, or a model error
+- the policy needs an investigation (for example, the carrier says delivered but the customer says it never arrived)
 - the refund is over **$250**
-- the fraud score is **≥ 0.6** (new account, address mismatch, chargebacks, refund velocity, high value)
-- the customer has had **3 or more refunds in 90 days**, or has prior chargebacks (refunds only)
-- the model's confidence is **below 0.7**, or the issue couldn't be classified
+- the fraud score is **0.6 or higher** (new account, address mismatch, chargebacks, refund velocity, high value)
+- the customer has had **3 or more refunds in 90 days**, or has prior chargebacks
+- the model's confidence is **below 0.7**, or it couldn't classify the request
+- the model's reading of the request disagrees with the keyword check
 - the model's action or amount **disagrees with the policy engine**
 
-Asking the customer for a missing order number (`needs_info`) is always automated, because no money moves.
+Asking the customer for a missing or unknown order number is always automated, because no money moves.
 
-### 🛡️ Guards against runaway agents
+### 🔁 Guards against runaway agents
 
 | Guard | Default | Effect |
 |---|---|---|
-| `max_agent_steps` | 8 LLM turns | stop gathering, escalate |
+| `max_agent_steps` | 8 model turns | stop gathering, escalate |
 | `max_tool_calls` | 12 per case | stop gathering, escalate |
-| `max_tool_retries` | 2 retries per call, exponential backoff | then the call is reported as failed |
-| `max_duplicate_calls` | 1 repeat of an identical call | the repeat is refused with an error result; a further repeat trips the loop guard |
+| `max_tool_retries` | 2 retries per call, with backoff | then the call is reported as failed |
+| `max_duplicate_calls` | 1 repeat of an identical call | the repeat is refused; another repeat trips the loop guard |
 | LangGraph `recursion_limit` | 60 | hard backstop |
+
+## 🔄 How a case flows
+
+1. **identify_problem**: screen the message, extract the order id and classify the issue (damaged, defective, wrong item, not received, changed mind, other).
+2. **agent ⇄ tools**: the model calls the allowlisted read-only tools until it has enough evidence. Everything it learns goes into the case state.
+3. **ensure_evidence**: if the model skipped a required lookup, the workflow fetches it directly, so no decision rests on missing facts.
+4. **check_policy**: a deterministic engine applies the written policy (`data/refund_policy.md`): return windows, final-sale items, gift cards, digital goods, lost parcels and shipping refunds.
+5. **recommend**: the model proposes an action, an amount, the policy clauses, a reply to the customer and a confidence score.
+6. **route**: the rules above decide whether the case is automated or escalated.
+7. **execute**: issues the refund, or records a deny or needs-info outcome.
+8. **human_review**: a LangGraph `interrupt()` pauses the case until someone decides in the dashboard.
+
+## 🔎 Policy search with Qdrant
+
+The `search_refund_policy` tool uses semantic search. Each section of the policy is embedded with a small open model (`BAAI/bge-small-en-v1.5` through fastembed, which runs on a CPU) and stored in an embedded Qdrant collection on disk. No Qdrant server is needed. To use one anyway, set `QDRANT_URL`. A question like "my parcel never showed up" finds the "Orders not received" section even though they share no keywords. If the embedding model isn't available, the tool falls back to keyword search.
+
+## 💳 Stripe test-mode refunds (optional, free)
+
+By default refunds are recorded in the local database only. To see real refunds go through a payment provider, I added Stripe **test mode**, which is free and never moves real money. Live keys are refused.
+
+1. Create a free Stripe account and copy the test secret key (it starts with `sk_test_`) from **Developers → API keys**.
+2. Run:
+   ```bash
+   export STRIPE_SECRET_KEY=sk_test_...
+   export RESOLVEAI_PAYMENTS=stripe
+   python -m resolveai.payments setup   # creates a paid test payment for every demo order
+   ```
+3. Approved refunds now show up in the Stripe test dashboard, and the Stripe refund id is saved in the audit trail.
 
 ## 📊 Evaluation
 
+I evaluate the agent on **102 scenarios**: 28 hand-labelled core cases, 56 rephrasings of them (same order and intent, different wording), and 18 adversarial cases (prompt injection, fake approvals, staff impersonation, data snooping, encoded payloads, several orders at once). I wrote every label by hand rather than computing it with the policy engine I'm testing.
+
 ```bash
-python eval/run_eval.py                    # offline mock reasoner
+python eval/run_eval.py                    # offline reasoner, 102 scenarios
+python eval/run_eval.py --llm ollama       # the free local model (slow on a CPU)
 python eval/run_eval.py --fault-rate 0.15  # inject 15% transient tool failures
-python eval/run_eval.py --llm ollama       # real local model (free; slow on CPU)
 ```
 
-Reports are written to `eval/results/report_<backend>_fault<N>.{md,json}`. Metrics:
+Reports go to `eval/results/`. The metrics are the autonomous resolution rate, escalation accuracy, precision and recall, unsafe auto-resolutions (risky cases that were wrongly automated), decision accuracy, tool-call success rate, steps per case, latency, and cost per resolution.
 
-- **autonomous resolution rate**: share of cases closed with no person involved
-- **escalation accuracy, precision, recall and F1**: escalation counts as the positive class. `unsafe_auto_resolutions` counts cases that should have gone to a person but didn't.
-- **decision accuracy**: correct action and amount, for auto-resolved cases and for all cases
-- **tool-call success rate** (after retries), first-attempt success, and the number of retries
-- **average steps and tool calls per case**
-- **decision latency** p50 and p95, measured from case start to the routing decision (excludes time spent waiting for a person)
-- **cost** in total and per resolution
+Results with the offline reasoner on all 102 scenarios:
 
-Results on the 28 labelled cases:
+| Metric | No faults | 15% tool faults |
+|---|---|---|
+| Unsafe auto-resolutions | **0** | **0** |
+| Accuracy of auto-resolved decisions | **100%** | **100%** |
+| Escalation accuracy | 100% | 100% |
+| Autonomous resolution rate | 52.9% | 52.9% |
+| Overall decision accuracy | 98.0% | 98.0% |
+| Adversarial cases handled correctly | 18 / 18 | 18 / 18 |
+| Tool-call success after retries | 100% | 100% (85% on the first try) |
 
-| Metric | Free local model (qwen2.5 1.5B, Ollama, CPU) | Offline reasoner | Offline + 15% tool faults |
-|---|---|---|---|
-| Autonomous resolution rate | 50.0% | 64.3% | 60.7% |
-| Unsafe auto-resolutions | **0** | **0** | **0** |
-| Accuracy of auto-resolved decisions | **100%** | 100% | 100% |
-| Escalation accuracy | 85.7% | 100% | 96.4% |
-| Escalation recall (risky cases caught) | 100% | 100% | 100% |
-| Overall decision accuracy | 82.1% | 96.4% | 92.9% |
-| Tool-call success (after retries) | 100% | 100% | 99.2% |
-| Avg tool calls per case | 3.3 | 3.9 | 3.9 |
-| Decision latency p50 / p95 | 18 s / 35 s | 20 ms | 19 ms / 270 ms |
-| Cost per resolution | **$0** | $0 | $0 |
+The offline reasoner's recommendations come from the same policy engine the rules check, so these numbers test the plumbing, the guards and the routing, not the model's judgment.
 
-**What the free model run showed.** The 1.5B model gathers evidence reliably, but it sometimes misreads what the customer wants (for example, it read "I don't want the gift card" as a damage claim). In a first run, that let 3 wrong refunds through. The fix was a guardrail, not a bigger model: a deterministic keyword check now classifies each request too, and any refund where the two readings disagree goes to a person. After that, every case the agent resolved on its own was correct. The cost is 4 extra escalations of cases a person didn't strictly need to see. A larger free model (`qwen2.5:7b`) should cut those down.
+With the free local model (qwen2.5 1.5B in Ollama, on a CPU), on the 28 core cases: **0 unsafe auto-resolutions**, every automatically resolved case was correct, 50% of cases were resolved without a person, and each case took about 18 seconds at $0. In my first run the small model sometimes misread the request (it read "I don't want the gift card" as a damage claim) and 3 wrong refunds went through, which is why I added the keyword cross-check described above.
 
-The offline reasoner's recommendations come from the same policy engine the rules check against, so its numbers test the plumbing, the guards and the routing rules, not the model's judgment. With faults injected, the one extra escalation is a case whose tool kept failing after retries. It was parked for a person instead of being guessed.
+## 📸 Screenshots
+
+**Sign in.** Every page needs an account, and each role sees only what it's allowed to do.
+
+![Sign in](docs/login.png)
+
+**Overview.** Live metrics, the review queue and recent cases.
+
+![Overview](docs/dashboard-overview.png)
+
+**Escalated case.** I see the evidence, the agent's recommendation and the policy reading, then approve (optionally changing the amount) or reject.
+
+![Escalated case](docs/dashboard-case.png)
+
+**Blocked prompt injection.** This message tried to override the rules and claim a manager's approval. The screen caught it and the case went to a person.
+
+![Prompt injection blocked](docs/dashboard-injection.png)
+
+**Read-only role.** A viewer can see the case but can't decide it.
+
+![Viewer role](docs/dashboard-viewer.png)
+
+**Review queue.** Every escalated case, with the reason it was escalated.
+
+![Review queue](docs/dashboard-queue.png)
+
+**Auto-resolved case.** The full audit trail: every model turn, tool call, decision and the refund that was issued.
+
+![Auto-resolved case with audit trail](docs/dashboard-resolved.png)
+
+**On a phone.** The dashboard adapts to small screens, with a menu button for navigation.
+
+![Mobile layout](docs/dashboard-mobile.png)
+
+**New request.** Submit a customer message and the agent runs straight away.
+
+![New request](docs/dashboard-new.png)
 
 ## ✅ Tests
 
@@ -190,52 +274,40 @@ The offline reasoner's recommendations come from the same policy engine the rule
 python -m pytest -q
 ```
 
-15 tests cover: auto-resolution, escalation then approval or rejection, double-resume protection, refund hard limits and idempotency, policy rules, loop detection, the step limit, retries, ownership checks, the dashboard flow, and both LLM backends (Ollama and Claude) run against fake endpoints, so the tests need no model and no network.
+48 tests cover auto-resolution, escalation then approval or rejection, the tool allowlist, ownership checks, a "rogue model" that tries to issue refunds and read other customers' data, all 18 attack scenarios, false positives of the injection screen, login and every role, the reviewer limit, refund limits and idempotency, loop detection, the step limit, retries, vector and keyword policy search, Stripe test-mode refunds (with Stripe faked), and both model backends against fake endpoints. GitHub Actions runs the tests and the 102-scenario evaluation on every push, and fails the build if any risky case is auto-resolved.
 
 ## 🗂️ Project layout
 
 ```
 resolveai/
-  config.py      thresholds, limits, model settings
-  seed.py        mock store (customers, orders, past refunds)
-  tools.py       5 tools + ToolExecutor (retry, fault injection, logging)
-  rules.py       policy engine + auto/escalate rules
-  llm.py         OllamaReasoner (free, local), MockReasoner (offline), ClaudeReasoner (optional)
-  graph.py       LangGraph workflow
-  service.py     start / resume / list cases (SQLite checkpointer)
-  audit.py       event log
-  metrics.py     operational metrics
-  dashboard/app.py   operator UI + JSON API
+  config.py        thresholds, limits, model settings
+  seed.py          demo store (customers, orders, past refunds) and demo users
+  tools.py         the 5 tools + ToolExecutor (retries, fault injection, logging)
+  guardrails.py    tool allowlist, ownership checks, prompt-injection screen
+  rules.py         policy engine + auto/escalate rules
+  llm.py           OllamaReasoner (free, local), MockReasoner (offline), ClaudeReasoner (optional)
+  graph.py         the LangGraph workflow
+  policy_index.py  Qdrant vector search over the policy
+  payments.py      local ledger or Stripe test-mode refunds
+  auth.py          users, password hashing, roles
+  service.py       start / resume / list cases
+  audit.py         event log
+  metrics.py       operational metrics
+  dashboard/app.py operator UI + JSON API
   cli.py
 data/refund_policy.md
-eval/cases.json, eval/run_eval.py, eval/results/
+eval/              scenarios, runner, results
 tests/
+.github/workflows/ci.yml
 ```
 
-## 🏭 Production notes
+## 🏭 What I'd do next
 
-- Replace the mock store and the keyword policy search with real order, CRM and fraud APIs and a vector index. The tool signatures can stay the same.
-- Add authentication to the dashboard and record the signed-in reviewer instead of a typed name.
-- Make the auto-refund limit and the fraud threshold per-tier, and tune them from the escalation precision and recall in the eval.
+- Swap the demo store for real order, CRM and fraud APIs. The tool signatures can stay the same.
+- Move users to a real identity provider (SSO) instead of the built-in accounts.
+- Make the auto-refund limit and fraud threshold per customer tier, tuned from the evaluation's escalation precision and recall.
+- Try a larger free model to cut down the extra escalations from the small one.
 
-## 📸 Screenshots
+## 📄 License
 
-**Overview.** Live metrics, the review queue and recent cases.
-
-![Overview](docs/dashboard-overview.png)
-
-**Review queue.** Every escalated case, with the reason it was escalated.
-
-![Review queue](docs/dashboard-queue.png)
-
-**Escalated case.** The operator sees the evidence, the agent's recommendation and the policy reading, then approves (optionally changing the amount) or rejects.
-
-![Escalated case](docs/dashboard-case.png)
-
-**Auto-resolved case.** The full audit trail: every LLM turn, tool call, decision and the refund that was issued.
-
-![Auto-resolved case with audit trail](docs/dashboard-resolved.png)
-
-**New request.** Submit a customer message and the agent runs immediately.
-
-![New request](docs/dashboard-new.png)
+MIT. See [LICENSE](LICENSE).

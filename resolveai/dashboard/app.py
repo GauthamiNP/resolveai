@@ -7,22 +7,76 @@ from __future__ import annotations
 import html
 import json
 
-from fastapi import FastAPI, Form, HTTPException
+import base64
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
+from starlette.middleware.sessions import SessionMiddleware
 
-from .. import db, metrics, service
+from .. import auth, db, metrics, service
 from ..audit import events_for
 
-app = FastAPI(title="ResolveAI Operator Dashboard")
 
-
-@app.on_event("startup")
-def _seed_if_empty() -> None:
+@asynccontextmanager
+async def lifespan(_app):
     # Free hosts give an empty disk on every deploy: load the demo store so the app works immediately.
     if not db.row("SELECT 1 AS x FROM customers LIMIT 1"):
         from ..seed import seed
         seed()
+    yield
+
+
+app = FastAPI(title="ResolveAI Operator Dashboard", lifespan=lifespan)
+app.add_middleware(SessionMiddleware, secret_key=auth.session_secret(), same_site="strict",
+                   https_only=bool(__import__("os").environ.get("RESOLVEAI_HTTPS")), max_age=8 * 3600)
+
+
+class LoginRequired(Exception):
+    pass
+
+
+@app.exception_handler(LoginRequired)
+async def _to_login(request: Request, _exc):
+    return RedirectResponse(f"/login?next={request.url.path}", status_code=303)
+
+
+def _basic_user(request: Request) -> dict | None:
+    h = request.headers.get("authorization", "")
+    if h.lower().startswith("basic "):
+        try:
+            name, _, pw = base64.b64decode(h[6:]).decode().partition(":")
+        except ValueError:
+            return None
+        return auth.authenticate(name, pw)
+    return None
+
+
+def current_user(request: Request) -> dict | None:
+    name = request.session.get("user")
+    return auth.get_user(name) if name else _basic_user(request)
+
+
+def page_user(request: Request) -> dict:
+    """For HTML pages: redirect to the login page when not signed in."""
+    u = current_user(request)
+    if not u:
+        raise LoginRequired()
+    return u
+
+
+def api_user(request: Request) -> dict:
+    u = current_user(request)
+    if not u:
+        raise HTTPException(401, "sign in, or send HTTP Basic credentials", headers={"WWW-Authenticate": "Basic"})
+    return u
+
+
+def require(user: dict, permission: str) -> None:
+    if not auth.can(user, permission):
+        raise HTTPException(403, f"your role ({user['role']}) can't {permission.replace('_', ' ')}")
+
 
 CSS = """
 :root{--bg:#f4f5fb;--card:#fff;--ink:#1b1d2e;--mute:#6a6f86;--line:#e6e8f2;
@@ -62,14 +116,38 @@ button{font:inherit;font-weight:600;padding:9px 18px;border-radius:8px;border:1p
 .ev-refund_created,.ev-outcome{background:#dcfce7;color:#166534}.ev-human_decision{background:#fce7f3;color:#9d174d}.ev-case_started{background:#f1f5f9;color:#334155}
 .score{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:700}.lvl-low{background:#dcfce7;color:#166534}.lvl-medium{background:#fef3c7;color:#92400e}.lvl-high{background:#fee2e2;color:#991b1b}
 .meter{height:8px;border-radius:99px;background:#eef0f7;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444)}
+nav{display:flex;align-items:center;gap:6px;flex:1}.who{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px}
+.who form{margin:0}.ghost{background:rgba(255,255,255,.15);color:#fff;padding:6px 12px;font-weight:500}
+.role{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;text-transform:uppercase;background:rgba(255,255,255,.22)}
+.burger{display:none;margin-left:auto;font-size:22px;cursor:pointer;color:#fff}
+.login{max-width:380px;margin:60px auto}.login form{display:flex;flex-direction:column;gap:12px}
+.err{background:#fee2e2;color:#991b1b;padding:8px 10px;border-radius:8px;margin-bottom:10px}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px}
+@media (max-width:1000px){.tiles{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+@media (max-width:720px){header{flex-wrap:wrap;padding:12px 16px}.burger{display:block}
+ nav{display:none;flex-basis:100%;flex-direction:column;align-items:stretch;padding-top:8px}
+ #nav-toggle:checked~nav{display:flex}.who{margin:8px 0 0;justify-content:space-between}
+ main{padding:16px}.tile .v{font-size:22px}form.decide{flex-direction:column;align-items:stretch}
+ form.decide label{flex:1 1 auto!important}th,td{padding:8px}
+ .cases th:nth-child(2),.cases td:nth-child(2),.cases th:nth-child(7),.cases td:nth-child(7){display:none}}
+@media (prefers-reduced-motion:no-preference){.tile{transition:transform .15s}.tile:hover{transform:translateY(-2px)}}
 .msg{font-size:15px;background:linear-gradient(135deg,#eef2ff,#fdf4ff);border-radius:10px;padding:12px 14px;margin:6px 0 4px}
 """
 
 
-def page(title: str, body: str) -> HTMLResponse:
-    return HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8"><title>{html.escape(title)} · ResolveAI</title>
+def page(title: str, body: str, user: dict | None = None) -> HTMLResponse:
+    nav = ""
+    if user:
+        links = [("/", "Overview"), ("/queue", "Review queue"), ("/cases", "All cases")]
+        if auth.can(user, "submit"):
+            links.append(("/new", "New request"))
+        nav = ("<input type='checkbox' id='nav-toggle' hidden><label for='nav-toggle' class='burger' aria-label='Menu'>☰</label>"
+               "<nav>" + "".join(f"<a href='{h}'>{t}</a>" for h, t in links) +
+               f"<span class='who'><span class='role role-{e(user['role'])}'>{e(user['role'])}</span>{e(user['username'])}"
+               "<form method='post' action='/logout'><button class='ghost'>Sign out</button></form></span></nav>")
+    return HTMLResponse(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)} · ResolveAI</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body>
-<header><b><span></span>ResolveAI</b><a href="/">Overview</a><a href="/queue">Review queue</a><a href="/cases">All cases</a><a href="/new">New request</a></header>
+<header><b><span></span>ResolveAI</b>{nav}</header>
 <main>{body}</main></body></html>""")
 
 
@@ -96,12 +174,41 @@ def cases_table(cases: list[dict]) -> str:
         f"<td>{e(c['message'][:90])}</td><td>{pill(c['status'])}</td><td>{act(c['action'])}</td>"
         f"<td class='num'>{money(c['amount'])}</td><td>{'<br>'.join(e(r) for r in c['escalation_reasons'][:2])}</td></tr>"
         for c in cases)
-    return ("<table><tr><th>Case</th><th>Customer</th><th>Request</th><th>Status</th><th>Action</th>"
-            f"<th class='num'>Amount</th><th>Escalation reasons</th></tr>{rows}</table>")
+    return ("<div class='tablewrap'><table class='cases'><tr><th>Case</th><th>Customer</th><th>Request</th><th>Status</th><th>Action</th>"
+            f"<th class='num'>Amount</th><th>Escalation reasons</th></tr>{rows}</table></div>")
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_form(next: str = "/", error: str = ""):  # noqa: A002
+    nxt = next if next.startswith("/") and not next.startswith("//") else "/"
+    err = "<div class='err'>Wrong username or password.</div>" if error else ""
+    return page("Sign in", f"""<div class='login card accent'><h2>Sign in to ResolveAI</h2>{err}
+<form method='post' action='/login'><input type='hidden' name='next' value='{e(nxt)}'>
+<label>Username<input name='username' autocomplete='username' required autofocus></label>
+<label>Password<input name='password' type='password' autocomplete='current-password' required></label>
+<button class='primary'>Sign in</button></form>
+<p class='muted'>Demo accounts are listed in the README.</p></div>""")
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(...), password: str = Form(...), next: str = Form("/")):  # noqa: A002
+    u = auth.authenticate(username, password)
+    nxt = next if next.startswith("/") and not next.startswith("//") else "/"
+    if not u:
+        return RedirectResponse(f"/login?error=1&next={nxt}", status_code=303)
+    request.session.clear()
+    request.session["user"] = u["username"]
+    return RedirectResponse(nxt, status_code=303)
+
+
+@app.post("/logout")
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/login", status_code=303)
 
 
 @app.get("/", response_class=HTMLResponse)
-def overview():
+def overview(user: dict = Depends(page_user)):
     m = metrics.compute()
     tiles = [("Cases", m.get("cases", 0)), ("Auto-resolved", f"{m.get('autonomous_resolution_rate', 0):.0%}"),
              ("Escalation rate", f"{m.get('escalation_rate', 0):.0%}"), ("Awaiting review", m.get("awaiting_human", 0)),
@@ -114,17 +221,18 @@ def overview():
                 for (l, v), (c1, c2) in zip(tiles, grads))
     return page("Overview", f"<div class='tiles'>{t}</div><h2>Waiting for review</h2>"
                 + cases_table(service.list_cases("awaiting_human")) + "<h2>Recent cases</h2>"
-                + cases_table(service.list_cases()[:15]))
+                + cases_table(service.list_cases()[:15]), user)
 
 
 @app.get("/queue", response_class=HTMLResponse)
-def queue():
-    return page("Review queue", "<h2>Escalated cases waiting for a decision</h2>" + cases_table(service.list_cases("awaiting_human")))
+def queue(user: dict = Depends(page_user)):
+    return page("Review queue", "<h2>Escalated cases waiting for a decision</h2>"
+                + cases_table(service.list_cases("awaiting_human")), user)
 
 
 @app.get("/cases", response_class=HTMLResponse)
-def all_cases():
-    return page("All cases", "<h2>All cases</h2>" + cases_table(service.list_cases()))
+def all_cases(user: dict = Depends(page_user)):
+    return page("All cases", "<h2>All cases</h2>" + cases_table(service.list_cases()), user)
 
 
 def _fmt(k: str, v) -> str:
@@ -148,7 +256,7 @@ def _kv(d: dict | None, keys: list[str]) -> str:
 
 
 @app.get("/cases/{case_id}", response_class=HTMLResponse)
-def case_detail(case_id: str):
+def case_detail(case_id: str, user: dict = Depends(page_user)):
     c = service.get_case(case_id)
     if not c:
         raise HTTPException(404)
@@ -156,10 +264,16 @@ def case_detail(case_id: str):
     ev, rec, pol = st.get("evidence") or {}, st.get("recommendation") or {}, st.get("policy") or {}
     reasons = "".join(f"<li>{e(r)}</li>" for r in c["escalation_reasons"])
     decide = ""
-    if c["status"] == "awaiting_human":
+    if c["status"] == "awaiting_human" and not auth.can(user, "decide"):
+        decide = ("<h2 style='--c:var(--amber)'>Decision</h2><div class='card muted'>Your role "
+                  f"(<b>{e(user['role'])}</b>) can view this case but not decide it. A reviewer or lead must sign in.</div>")
+    elif c["status"] == "awaiting_human":
         default_amt = rec.get("amount") or pol.get("amount") or 0
+        limit_note = ("" if auth.can(user, "decide_any_amount") else
+                      f"<div class='muted' style='width:100%'>As a reviewer you can approve up to {money(auth.REVIEWER_LIMIT)}; "
+                      "larger refunds need a lead.</div>")
         decide = f"""<h2 style='--c:var(--amber)'>Decision</h2><div class='card accent' style='--c:var(--amber)'><form class='decide' method='post' action='/cases/{e(case_id)}/decision'>
-<label>Reviewer<input name='reviewer' required placeholder='your name'></label>
+{limit_note}<div class='muted'>Signed in as <b>{e(user['username'])}</b></div>
 <label>Refund amount<input name='amount' type='number' step='0.01' min='0' value='{default_amt}'></label>
 <label style='flex:1'>Note<input name='note' placeholder='reason for the decision'></label>
 <button class='approve' name='decision' value='approve'>Approve refund</button>
@@ -184,33 +298,51 @@ def case_detail(case_id: str):
 <h2 style='--c:var(--teal)'>Customer</h2><div class='card accent' style='--c:var(--teal)'>{_kv(ev.get('customer'), ['name','tier','account_age_days','order_count','lifetime_value','refunds_last_90_days','chargebacks'])}</div>
 <h2 style='--c:var(--red)'>Fraud check</h2><div class='card accent' style='--c:var(--red)'>{fraud_html}</div></div></div>
 <h2 style='--c:var(--green)'>Outcome</h2><div class='card accent' style='--c:var(--green)'>{_kv(st.get('outcome'), ['status','action','amount','refund_id','resolved_by','error'])}</div>
-<h2 style='--c:var(--pink)'>Audit trail</h2><table class='tl'>{timeline}</table>"""
-    return page(case_id, body)
+<h2 style='--c:var(--pink)'>Audit trail</h2><div class='tablewrap'><table class='tl'>{timeline}</table></div>"""
+    return page(case_id, body, user)
 
 
 @app.post("/cases/{case_id}/decision")
-def decide_form(case_id: str, decision: str = Form(...), reviewer: str = Form(...),
-                note: str = Form(""), amount: float | None = Form(None)):
-    try:
-        service.resume_case(case_id, decision, reviewer, note, amount if decision == "approve" else None)
-    except ValueError as ex:
-        raise HTTPException(409, str(ex))
+def decide_form(case_id: str, decision: str = Form(...), note: str = Form(""),
+                amount: float | None = Form(None), user: dict = Depends(page_user)):
+    _decide(case_id, decision, user, note, amount)
     return RedirectResponse(f"/cases/{case_id}", status_code=303)
 
 
+def _decide(case_id: str, decision: str, user: dict, note: str, amount: float | None) -> dict:
+    require(user, "decide")
+    if decision not in ("approve", "reject"):
+        raise HTTPException(422, "decision must be approve or reject")
+    c = service.get_case(case_id)
+    if not c:
+        raise HTTPException(404)
+    if decision == "approve":
+        rec = (c["state"].get("recommendation") or {})
+        amt = amount if amount is not None else (rec.get("amount") or (c["state"].get("policy") or {}).get("amount") or 0)
+        if not auth.can_approve_amount(user, float(amt)):
+            raise HTTPException(403, f"refunds above {money(auth.REVIEWER_LIMIT)} need a lead")
+    try:
+        return service.resume_case(case_id, decision, user["username"], note,
+                                   amount if decision == "approve" else None)
+    except ValueError as ex:
+        raise HTTPException(409, str(ex))
+
+
 @app.get("/new", response_class=HTMLResponse)
-def new_form():
+def new_form(user: dict = Depends(page_user)):
+    require(user, "submit")
     custs = db.rows("SELECT customer_id, name FROM customers ORDER BY customer_id")
     opts = "".join(f"<option value='{e(c['customer_id'])}'>{e(c['customer_id'])} · {e(c['name'])}</option>" for c in custs)
     return page("New request", f"""<h2>Submit a refund request</h2><div class='card'><form method='post' action='/new' class='decide'>
 <label>Customer<select name='customer_id'>{opts}</select></label>
 <label style='flex:1'>Message<textarea name='message' rows='3' style='width:100%' required
 placeholder='My order ORD-1001 arrived broken, can I get a refund?'></textarea></label>
-<button class='primary'>Run agent</button></form></div>""")
+<button class='primary'>Run agent</button></form></div>""", user)
 
 
 @app.post("/new")
-def new_submit(customer_id: str = Form(...), message: str = Form(...)):
+def new_submit(customer_id: str = Form(...), message: str = Form(...), user: dict = Depends(page_user)):
+    require(user, "submit")
     c = service.start_case(customer_id, message)
     return RedirectResponse(f"/cases/{c['case_id']}", status_code=303)
 
@@ -223,18 +355,17 @@ class NewCase(BaseModel):
 
 class Decision(BaseModel):
     decision: str
-    reviewer: str
     note: str = ""
     amount: float | None = None
 
 
 @app.get("/api/cases")
-def api_cases(status: str | None = None):
+def api_cases(status: str | None = None, user: dict = Depends(api_user)):
     return service.list_cases(status)
 
 
 @app.get("/api/cases/{case_id}")
-def api_case(case_id: str):
+def api_case(case_id: str, user: dict = Depends(api_user)):
     c = service.get_case(case_id)
     if not c:
         raise HTTPException(404)
@@ -243,20 +374,21 @@ def api_case(case_id: str):
 
 
 @app.post("/api/cases")
-def api_new(body: NewCase):
+def api_new(body: NewCase, user: dict = Depends(api_user)):
+    require(user, "submit")
     return service.start_case(body.customer_id, body.message)
 
 
 @app.post("/api/cases/{case_id}/decision")
-def api_decide(case_id: str, body: Decision):
-    if body.decision not in ("approve", "reject"):
-        raise HTTPException(422, "decision must be approve or reject")
-    try:
-        return service.resume_case(case_id, body.decision, body.reviewer, body.note, body.amount)
-    except ValueError as ex:
-        raise HTTPException(409, str(ex))
+def api_decide(case_id: str, body: Decision, user: dict = Depends(api_user)):
+    return _decide(case_id, body.decision, user, body.note, body.amount)
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True}
 
 
 @app.get("/api/metrics")
-def api_metrics():
+def api_metrics(user: dict = Depends(api_user)):
     return metrics.compute()

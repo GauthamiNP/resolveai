@@ -92,11 +92,14 @@ def seed(reset: bool = True, keep_cases: bool = False) -> None:
                       (cid, name, f"{name.split()[0].lower()}@example.com", tier, _d(age), cb, mism))
         for oid, cid, created, delivered, status, carrier, ship, items in ORDERS:
             total = round(sum(i["price"] * i["qty"] for i in items) + ship, 2)
-            c.execute("INSERT OR REPLACE INTO orders VALUES (?,?,?,?,?,?,?,?,?)",
+            c.execute("INSERT OR REPLACE INTO orders (order_id, customer_id, created_at, delivered_at, status, "
+                      "carrier_status, total, shipping_fee, items) VALUES (?,?,?,?,?,?,?,?,?)",
                       (oid, cid, _d(created), _d(delivered), status, carrier, total, ship, json.dumps(items)))
         for oid, cid, amt, ago in PAST_REFUNDS:
             c.execute("INSERT OR REPLACE INTO refunds VALUES (?,?,?,?,?,?,?,?,?)",
                       (f"RF-{oid}", oid, cid, amt, "historic", _d(ago), "system", None, f"seed-{oid}"))
+    from .auth import seed_demo_users
+    seed_demo_users()
     settings.log_path.parent.mkdir(parents=True, exist_ok=True)
     if reset and not keep_cases and settings.log_path.exists():
         settings.log_path.unlink()

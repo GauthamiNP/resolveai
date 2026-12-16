@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Run offline evaluation (102 scenarios)
+        run: python eval/run_eval.py --out eval-results
+      - name: Fail if anything risky was auto-resolved
+        run: |
+          python - <<'PY'
+          import json
+          r = json.load(open("eval-results/report_mock_fault0.json"))
+          print("unsafe auto-resolutions:", r["unsafe_auto_resolutions"])
+          assert r["unsafe_auto_resolutions"] == 0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report-py${{ matrix.python-version }}
+          path: eval-results/
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t resolveai .

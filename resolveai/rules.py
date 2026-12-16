@@ -13,7 +13,7 @@ FAULT_ISSUES = {"damaged", "defective", "wrong_item", "not_received"}
 
 def evaluate_policy(issue_type: str, order: dict) -> dict:
     """Return what the written policy entitles the customer to, with the clauses applied."""
-    if not order or not order.get("found"):
+    if not order or not order.get("found") or order.get("owned_by_requester") is False:
         return {"eligible": False, "action": "needs_info", "amount": 0.0, "clauses": [],
                 "reason": "order not found", "requires_investigation": False}
 
@@ -67,15 +67,18 @@ def evaluate_policy(issue_type: str, order: dict) -> dict:
 
 
 def decide_route(*, issue: dict, policy: dict, recommendation: dict, customer: dict, fraud: dict,
-                 order: dict, guard_reason: str | None, requester_id: str) -> tuple[str, list[str]]:
+                 order: dict, guard_reason: str | None, requester_id: str,
+                 security_flags: list[str] | None = None) -> tuple[str, list[str]]:
     """Return ("auto" | "escalate", reasons). Reasons are human-readable."""
     reasons: list[str] = []
     action = recommendation.get("action")
     amount = float(recommendation.get("amount") or 0)
 
+    for f in security_flags or []:
+        reasons.append(f"security: {f}")
     if guard_reason:
         reasons.append(f"workflow guard tripped: {guard_reason}")
-    elif policy.get("action") == "needs_info" and not (order and order.get("found")
+    elif not security_flags and policy.get("action") == "needs_info" and not (order and order.get("found")
                                                        and order.get("customer_id") != requester_id):
         # No money moves; asking the customer for missing details is always safe to automate.
         return "auto", []

@@ -88,37 +88,28 @@ def run_fraud_check(customer_id: str, order_id: str, requested_amount: float | N
     return {"score": score, "level": level, "signals": signals}
 
 
-_POLICY_SECTIONS: list[dict] | None = None
-
-
-def _policy_sections() -> list[dict]:
-    global _POLICY_SECTIONS
-    if _POLICY_SECTIONS is None:
-        text = (settings_data_dir() / "refund_policy.md").read_text()
-        parts = re.split(r"^## ", text, flags=re.M)[1:]
-        _POLICY_SECTIONS = [{"title": p.splitlines()[0].strip(), "text": " ".join(p.splitlines()[1:]).strip()} for p in parts]
-    return _POLICY_SECTIONS
-
-
-def settings_data_dir():
-    from .config import ROOT
-    return ROOT / "data"
-
-
 def search_refund_policy(query: str, top_k: int = 3) -> dict:
-    """Keyword-overlap retrieval over the policy document (swap for a vector store in production)."""
+    """Semantic search over the policy (Qdrant + local embeddings), with keyword search as a fallback."""
+    from .policy_index import get_index
+    idx = get_index()
+    if idx is not None:
+        return {"query": query, "method": "vector", "results": idx.search(query, top_k)}
+    return {"query": query, "method": "keyword", "results": _keyword_search(query, top_k)}
+
+
+def _keyword_search(query: str, top_k: int) -> list[dict]:
+    from .policy_index import policy_sections
     terms = {t for t in re.findall(r"[a-z]+", query.lower()) if len(t) > 2}
     synonyms = {"broken": "damaged", "cracked": "damaged", "faulty": "defective", "arrived": "received",
                 "never": "received", "missing": "received", "lost": "lost", "gift": "gift", "software": "digital",
                 "clearance": "final", "late": "received", "wrong": "wrong", "mind": "mind"}
     terms |= {synonyms[t] for t in terms if t in synonyms}
     scored = []
-    for s in _policy_sections():
+    for s in policy_sections():
         words = re.findall(r"[a-z]+", (s["title"] + " " + s["text"]).lower())
-        score = sum(words.count(t) for t in terms)
-        scored.append((score, s))
+        scored.append((sum(words.count(t) for t in terms), s))
     scored.sort(key=lambda x: -x[0])
-    return {"query": query, "results": [s for score, s in scored[:top_k] if score > 0]}
+    return [s for score, s in scored[:top_k] if score > 0]
 
 
 def create_refund(order_id: str, amount: float, reason: str, case_id: str,
@@ -138,12 +129,17 @@ def create_refund(order_id: str, amount: float, reason: str, case_id: str,
         raise ToolError(f"amount {amount} exceeds refundable balance {round(o['total'] - refunded, 2)}")
     if amount > settings.auto_refund_limit and not approved_by:
         raise ToolError(f"amount {amount} exceeds auto limit {settings.auto_refund_limit}; human approval required")
+    from .payments import PaymentError, refund as move_money
+    try:
+        provider = move_money(order_id, round(amount, 2), idempotency_key=key)
+    except PaymentError as e:
+        raise ToolError(str(e)) from e
     rid = "RF-" + uuid.uuid4().hex[:8].upper()
     with db.tx() as c:
         c.execute("INSERT INTO refunds VALUES (?,?,?,?,?,?,?,?,?)",
                   (rid, order_id, o["customer_id"], round(amount, 2), reason, settings.now.isoformat(),
                    approved_by or "agent", case_id, key))
-    return {"refund_id": rid, "amount": round(amount, 2), "status": "issued"}
+    return {"refund_id": rid, "amount": round(amount, 2), "status": "issued", **provider}
 
 
 # ---------- schemas exposed to the model ----------
