@@ -10,14 +10,18 @@
 ![Qdrant](https://img.shields.io/badge/Qdrant-vector%20search-DC244C?logo=qdrant&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)
 ![CI](https://github.com/GauthamiNP/resolveai/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-48%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-49%20passing-brightgreen)
 ![Scenarios](https://img.shields.io/badge/eval-102%20scenarios-8b5cf6)
 ![Cost](https://img.shields.io/badge/running%20cost-%240-22c55e)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-<img src="docs/demo.gif" alt="ResolveAI demo: sign in, submit a refund request, approve an escalation, block a prompt injection" width="880">
+### 🎬 [Watch the demo video (2 min)](docs/demo.mp4)
+
+[![ResolveAI demo video: click to play](docs/demo-poster.png)](docs/demo.mp4)
 
 </div>
+
+In the video I sign in as a team lead and run three real requests through the free local model: a cracked pair of headphones that the agent refunds on its own, a $1,899 TV that it escalates to me for approval, and a prompt-injection attempt that it blocks. The time the agent spends thinking is sped up. On an ordinary 4-core CPU each case takes from about 15 seconds to a few minutes.
 
 ResolveAI investigates customer refund requests, resolves the clear ones on its own, and hands the risky ones to a person. I built it as a LangGraph state machine. A free open-weights model running locally in [Ollama](https://ollama.com) does the reasoning, and a deterministic rules engine I wrote has the final say on what can be automated. **Everything runs on free resources: no API keys and no paid services.**
 
@@ -290,7 +294,7 @@ What this tells me: the small model is safe but cautious. It never auto-resolved
 python -m pytest -q
 ```
 
-48 tests cover auto-resolution, escalation then approval or rejection, the tool allowlist, ownership checks, a "rogue model" that tries to issue refunds and read other customers' data, all 18 attack scenarios, false positives of the injection screen, login and every role, the reviewer limit, refund limits and idempotency, loop detection, the step limit, retries, vector and keyword policy search, Stripe test-mode refunds (with Stripe faked), and both model backends against fake endpoints. GitHub Actions runs the tests and the 102-scenario evaluation on every push, and fails the build if any risky case is auto-resolved.
+49 tests cover auto-resolution, escalation then approval or rejection, the tool allowlist, ownership checks, a "rogue model" that tries to issue refunds and read other customers' data, all 18 attack scenarios, false positives of the injection screen, login and every role, the reviewer limit, refund limits and idempotency, loop detection, the step limit, retries, vector and keyword policy search, Stripe test-mode refunds (with Stripe faked), and both model backends against fake endpoints. GitHub Actions runs the tests and the 102-scenario evaluation on every push, and fails the build if any risky case is auto-resolved.
 
 ## 🗂️ Project layout
 

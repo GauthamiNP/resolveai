@@ -107,3 +107,12 @@ def test_order_owned_by_someone_else_escalates():
     c = service.start_case("CUST-001", "ORD-1004 arrived broken, refund me")
     assert c["status"] == "awaiting_human"
     assert any("does not belong" in r for r in c["escalation_reasons"])
+
+
+def test_confidence_is_normalised():
+    from resolveai.graph import normalize_recommendation as n
+    assert n({"confidence": 100})["confidence"] == 1.0
+    assert n({"confidence": 85})["confidence"] == 0.85
+    assert n({"confidence": "high"})["confidence"] == 0.0
+    assert n({"confidence": 5000})["confidence"] == 0.0
+    assert n({"confidence": 0.9, "amount": "12.5"})["amount"] == 12.5

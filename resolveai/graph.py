@@ -67,6 +67,23 @@ def _visit(state: CaseState, node: str) -> list[str]:
     return (state.get("nodes") or []) + [node]
 
 
+def normalize_recommendation(rec: dict) -> dict:
+    """Small models sometimes give confidence on a 0-100 scale or as a string; clamp it to 0..1."""
+    rec = dict(rec)
+    try:
+        c = float(rec.get("confidence", 0))
+    except (TypeError, ValueError):
+        c = 0.0
+    if c > 1:
+        c = c / 100 if c <= 100 else 0.0
+    rec["confidence"] = round(max(0.0, min(c, 1.0)), 3)
+    try:
+        rec["amount"] = round(float(rec.get("amount") or 0), 2)
+    except (TypeError, ValueError):
+        rec["amount"] = 0.0
+    return rec
+
+
 def build_graph(reasoner, checkpointer=None):
     # ---------------- nodes ----------------
     def identify_problem(state: CaseState) -> dict:
@@ -239,6 +256,7 @@ def build_graph(reasoner, checkpointer=None):
             log_event(cid, "error", "recommend", error=str(e))
             rec, usage = {"action": "escalate", "amount": 0, "policy_clauses": [], "rationale": f"model error: {e}",
                           "customer_reply": "", "confidence": 0.0}, state.get("usage")
+        rec = normalize_recommendation(rec)
         log_event(cid, "decision", "recommend", recommendation=rec)
         return {"recommendation": rec, "usage": usage, "nodes": _visit(state, "recommend")}
 

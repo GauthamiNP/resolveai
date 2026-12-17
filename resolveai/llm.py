@@ -214,7 +214,7 @@ class OllamaReasoner:
     def _chat(self, messages: list[dict], **kw) -> tuple[dict, Usage]:
         r = self.http.post(f"{self.host}/api/chat", json={
             "model": self.model, "messages": messages, "stream": False,
-            "options": {"temperature": 0, "num_predict": 768}, **kw})
+            "options": {"temperature": 0, "seed": 7, "num_predict": 768}, **kw})
         r.raise_for_status()
         d = r.json()
         return d["message"], Usage(d.get("prompt_eval_count", 0), d.get("eval_count", 0), free=True)

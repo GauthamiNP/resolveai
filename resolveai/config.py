@@ -26,7 +26,7 @@ class Settings:
     llm_backend: str = field(default_factory=lambda: os.environ.get("RESOLVEAI_LLM", "auto"))  # auto|claude|ollama|mock
     ollama_host: str = field(default_factory=lambda: os.environ.get("OLLAMA_HOST_URL", "http://localhost:11434"))
     ollama_model: str = field(default_factory=lambda: os.environ.get("RESOLVEAI_OLLAMA_MODEL", "qwen2.5:1.5b"))
-    ollama_timeout: float = 180.0
+    ollama_timeout: float = field(default_factory=lambda: float(os.environ.get("RESOLVEAI_OLLAMA_TIMEOUT", "180")))
     model: str = field(default_factory=lambda: os.environ.get("RESOLVEAI_MODEL", "claude-opus-5-5"))
     effort: str = field(default_factory=lambda: os.environ.get("RESOLVEAI_EFFORT", "medium"))
     price_in_per_mtok: float = 4.00   # Claude Opus 5.5

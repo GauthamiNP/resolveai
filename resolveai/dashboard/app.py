@@ -131,6 +131,11 @@ nav{display:flex;align-items:center;gap:6px;flex:1}.who{margin-left:auto;display
  form.decide label{flex:1 1 auto!important}th,td{padding:8px}
  .cases th:nth-child(2),.cases td:nth-child(2),.cases th:nth-child(7),.cases td:nth-child(7){display:none}}
 @media (prefers-reduced-motion:no-preference){.tile{transition:transform .15s}.tile:hover{transform:translateY(-2px)}}
+#working{display:none;position:fixed;inset:0;background:rgba(27,29,46,.45);backdrop-filter:blur(3px);z-index:50;align-items:center;justify-content:center}
+#working.on{display:flex}#working .box{background:#fff;border-radius:16px;padding:28px 34px;text-align:center;min-width:320px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.spin{width:44px;height:44px;margin:0 auto 14px;border-radius:50%;border:4px solid #e0e7ff;border-top-color:#6366f1;animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}#working .steps{margin-top:12px;color:var(--mute);font-size:13px;display:grid;gap:4px}
+#working .steps span{opacity:.3;transition:all .3s}#working .steps span.now{opacity:1;color:#4f46e5;font-weight:600}#working .steps span.done{opacity:.8;color:#16a34a}#working .steps span.done:before{content:'✓ '}
 .msg{font-size:15px;background:linear-gradient(135deg,#eef2ff,#fdf4ff);border-radius:10px;padding:12px 14px;margin:6px 0 4px}
 """
 
@@ -333,11 +338,17 @@ def new_form(user: dict = Depends(page_user)):
     require(user, "submit")
     custs = db.rows("SELECT customer_id, name FROM customers ORDER BY customer_id")
     opts = "".join(f"<option value='{e(c['customer_id'])}'>{e(c['customer_id'])} · {e(c['name'])}</option>" for c in custs)
-    return page("New request", f"""<h2>Submit a refund request</h2><div class='card'><form method='post' action='/new' class='decide'>
+    return page("New request", f"""<h2>Submit a refund request</h2><div class='card'><form method='post' action='/new' class='decide' onsubmit="startWorking()">
 <label>Customer<select name='customer_id'>{opts}</select></label>
 <label style='flex:1'>Message<textarea name='message' rows='3' style='width:100%' required
 placeholder='My order ORD-1001 arrived broken, can I get a refund?'></textarea></label>
-<button class='primary'>Run agent</button></form></div>""", user)
+<button class='primary'>Run agent</button></form></div>
+<div id='working'><div class='box'><div class='spin'></div><b>The agent is investigating…</b>
+<div class='steps'><span>Reading the request</span><span>Looking up the order</span><span>Checking customer history</span>
+<span>Running the fraud check</span><span>Searching the refund policy</span><span>Deciding</span></div></div></div>
+<script>function startWorking(){{document.getElementById('working').classList.add('on');
+const s=[...document.querySelectorAll('#working .steps span')];let i=0;s[0].classList.add('now');
+setInterval(()=>{{if(i<s.length-1){{s[i].classList.replace('now','done');i++;s[i].classList.add('now');}}}},2200);}}</script>""", user)
 
 
 @app.post("/new")
