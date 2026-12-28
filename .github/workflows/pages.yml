@@ -1,0 +1,35 @@
+name: Demo site
+
+# Publishes the static demo in demo/ to GitHub Pages. It has no backend, API keys or model calls.
+on:
+  push:
+    branches: [main]
+    paths: ["demo/**", "docs/demo.mp4", "docs/demo-poster.png", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the site together
+        run: |
+          cp -r demo _site
+          mkdir -p _site/media
+          cp docs/demo.mp4 docs/demo-poster.png _site/media/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4

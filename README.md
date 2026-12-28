@@ -15,7 +15,7 @@
 ![Cost](https://img.shields.io/badge/running%20cost-%240-22c55e)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-### 🎬 [Watch the demo video (2 min)](docs/demo.mp4)
+### 🚀 [Try the interactive demo](https://gauthaminp.github.io/resolveai/) · 🎬 [Watch the video (2 min)](docs/demo.mp4)
 
 [![ResolveAI demo video: click to play](docs/demo-poster.png)](docs/demo.mp4)
 
@@ -26,6 +26,12 @@ In the video I sign in as a team lead and run three real requests through the fr
 ResolveAI investigates customer refund requests, resolves the clear ones on its own, and hands the risky ones to a person. I built it as a LangGraph state machine. A free open-weights model running locally in [Ollama](https://ollama.com) does the reasoning, and a deterministic rules engine I wrote has the final say on what can be automated. **Everything runs on free resources: no API keys and no paid services.**
 
 My main goal was an agent that is useful but can't be talked into doing something harmful. The model only ever gets read-only tools, it can only see the customer's own data, every refund goes through hard limits it can't change, and anything suspicious goes to a person.
+
+### 🌐 Interactive Demo Mode
+
+[**gauthaminp.github.io/resolveai**](https://gauthaminp.github.io/resolveai/) lets you pick a refund request, watch the agent work through it, and approve or reject the ones it hands to a person. The runs are real: I recorded them with a free local model (qwen2.5 3B), and the page plays them back. The site is static, so it needs no API key, runs no model and costs nothing to host on GitHub Pages. It also shows my results for all 102 evaluation scenarios, which used the smaller 1.5B model.
+
+The full app, with the live model, is the [quick start](#-quick-start-100-free) below. To record new runs for the demo, start Ollama, pull `qwen2.5:3b` and run `python eval/record_demo.py`.
 
 ## ✨ What's inside
 
@@ -316,9 +322,10 @@ resolveai/
   dashboard/app.py operator UI + JSON API
   cli.py
 data/refund_policy.md
-eval/              scenarios, runner, results
+eval/              scenarios, runner, results, demo recorder
+demo/              the static interactive demo (GitHub Pages)
 tests/
-.github/workflows/ci.yml
+.github/workflows/ CI and demo site publishing
 ```
 
 ## 🏭 What I'd do next
