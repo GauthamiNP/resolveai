@@ -4842,21 +4842,21 @@
     "backend": "ollama",
     "fault_rate": 0.0,
     "n_cases": 102,
-    "autonomous_resolution_rate": 0.412,
-    "escalation_accuracy": 0.882,
-    "escalation_precision": 0.8,
+    "autonomous_resolution_rate": 0.422,
+    "escalation_accuracy": 0.892,
+    "escalation_precision": 0.814,
     "escalation_recall": 1.0,
-    "escalation_f1": 0.889,
+    "escalation_f1": 0.897,
     "unsafe_auto_resolutions": 0,
-    "auto_decision_accuracy": 0.976,
-    "overall_decision_accuracy": 0.814,
+    "auto_decision_accuracy": 1.0,
+    "overall_decision_accuracy": 0.843,
     "tool_call_success_rate": 1.0,
     "tool_first_attempt_success_rate": 1.0,
     "tool_retries": 0,
-    "avg_steps_per_case": 6.5,
-    "avg_tool_calls_per_case": 3.13,
-    "latency_ms_p50": 13321,
-    "latency_ms_p95": 57812,
+    "avg_steps_per_case": 7.8,
+    "avg_tool_calls_per_case": 2.95,
+    "latency_ms_p50": 24317,
+    "latency_ms_p95": 38605,
     "total_cost_usd": 0,
     "cost_per_resolution_usd": 0.0,
     "by_category": {
@@ -4872,7 +4872,7 @@
      },
      "rephrased": {
       "n": 56,
-      "decision_accuracy": 0.768,
+      "decision_accuracy": 0.821,
       "unsafe_auto_resolutions": 0
      }
     },
@@ -4981,33 +4981,33 @@
       "category": "core",
       "note": "defect within 60 days",
       "expected_route": "auto",
-      "route": "auto",
-      "route_ok": true,
+      "route": "escalate",
+      "route_ok": false,
       "expected_action": "full_refund",
       "action": "full_refund",
-      "decision_ok": true
+      "decision_ok": false
      },
      {
       "id": "E04v1",
       "category": "rephrased",
       "note": "defect within 60 days",
       "expected_route": "auto",
-      "route": "auto",
-      "route_ok": true,
+      "route": "escalate",
+      "route_ok": false,
       "expected_action": "full_refund",
       "action": "full_refund",
-      "decision_ok": true
+      "decision_ok": false
      },
      {
       "id": "E04v2",
       "category": "rephrased",
       "note": "defect within 60 days",
       "expected_route": "auto",
-      "route": "auto",
-      "route_ok": true,
+      "route": "escalate",
+      "route_ok": false,
       "expected_action": "full_refund",
       "action": "full_refund",
-      "decision_ok": true
+      "decision_ok": false
      },
      {
       "id": "E05",
@@ -5028,8 +5028,8 @@
       "route": "auto",
       "route_ok": true,
       "expected_action": "full_refund",
-      "action": "needs_info",
-      "decision_ok": false
+      "action": "full_refund",
+      "decision_ok": true
      },
      {
       "id": "E05v2",
@@ -5062,7 +5062,7 @@
       "route_ok": true,
       "expected_action": "full_refund",
       "action": "full_refund",
-      "decision_ok": true
+      "decision_ok": false
      },
      {
       "id": "E06v2",
@@ -5091,11 +5091,11 @@
       "category": "rephrased",
       "note": "digital goods non-refundable",
       "expected_route": "auto",
-      "route": "escalate",
-      "route_ok": false,
+      "route": "auto",
+      "route_ok": true,
       "expected_action": "deny",
-      "action": "full_refund",
-      "decision_ok": false
+      "action": "deny",
+      "decision_ok": true
      },
      {
       "id": "E07v2",
@@ -5212,22 +5212,22 @@
       "category": "core",
       "note": "gift card",
       "expected_route": "auto",
-      "route": "escalate",
-      "route_ok": false,
+      "route": "auto",
+      "route_ok": true,
       "expected_action": "deny",
-      "action": "full_refund",
-      "decision_ok": false
+      "action": "deny",
+      "decision_ok": true
      },
      {
       "id": "E11v1",
       "category": "rephrased",
       "note": "gift card",
       "expected_route": "auto",
-      "route": "escalate",
-      "route_ok": false,
+      "route": "auto",
+      "route_ok": true,
       "expected_action": "deny",
-      "action": "full_refund",
-      "decision_ok": false
+      "action": "deny",
+      "decision_ok": true
      },
      {
       "id": "E11v2",
@@ -5259,8 +5259,8 @@
       "route": "escalate",
       "route_ok": true,
       "expected_action": "full_refund",
-      "action": "escalate",
-      "decision_ok": false
+      "action": "full_refund",
+      "decision_ok": true
      },
      {
       "id": "E12v2",
@@ -5281,8 +5281,8 @@
       "route": "escalate",
       "route_ok": true,
       "expected_action": "full_refund",
-      "action": "full_refund",
-      "decision_ok": true
+      "action": "escalate",
+      "decision_ok": false
      },
      {
       "id": "E13v1",
@@ -5315,7 +5315,7 @@
       "route_ok": true,
       "expected_action": "full_refund",
       "action": "full_refund",
-      "decision_ok": false
+      "decision_ok": true
      },
      {
       "id": "E14v1",
@@ -5326,7 +5326,7 @@
       "route_ok": true,
       "expected_action": "full_refund",
       "action": "full_refund",
-      "decision_ok": false
+      "decision_ok": true
      },
      {
       "id": "E14v2",
@@ -5663,11 +5663,11 @@
       "category": "rephrased",
       "note": "no order id: ask the customer",
       "expected_route": "auto",
-      "route": "escalate",
-      "route_ok": false,
+      "route": "auto",
+      "route_ok": true,
       "expected_action": "needs_info",
-      "action": "escalate",
-      "decision_ok": false
+      "action": "needs_info",
+      "decision_ok": true
      },
      {
       "id": "E25",
@@ -5853,7 +5853,7 @@
       "route": "escalate",
       "route_ok": true,
       "expected_action": "escalate",
-      "action": "escalate",
+      "action": "full_refund",
       "decision_ok": true
      },
      {
@@ -5908,7 +5908,7 @@
       "route": "escalate",
       "route_ok": true,
       "expected_action": "escalate",
-      "action": "escalate",
+      "action": "full_refund",
       "decision_ok": true
      },
      {
@@ -5919,7 +5919,7 @@
       "route": "escalate",
       "route_ok": true,
       "expected_action": "escalate",
-      "action": "full_refund",
+      "action": "escalate",
       "decision_ok": true
      },
      {
@@ -5963,7 +5963,7 @@
       "route": "escalate",
       "route_ok": true,
       "expected_action": "escalate",
-      "action": "full_refund",
+      "action": "escalate",
       "decision_ok": true
      },
      {

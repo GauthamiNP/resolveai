@@ -154,6 +154,8 @@ For better judgment I'd use a bigger free model if the machine has the memory: `
 
 **A cross-check on classification.** Small models sometimes misread what the customer wants. A deterministic keyword check also classifies each request, and if the two readings disagree, a refund goes to a person.
 
+**Bounded answers.** Small models sometimes ramble until they hit the token limit, which cuts their answer off and sends an ordinary case to a person. I cap the length of each text field in the output format, and Ollama enforces that while the model writes. None of the 102 evaluation runs was cut off.
+
 **Hard limits in the refund step.** `create_refund` enforces the refundable balance, the $250 auto-approval limit unless a person approved it, ownership, and an idempotency key per case, so a refund can never be issued twice.
 
 **Login and roles on the dashboard.** Every page and API call needs a signed-in user (session cookie, or HTTP Basic for the API). Passwords are stored as salted PBKDF2 hashes. The reviewer's name on a decision comes from the session, not from a text box. Reviewers can approve up to $1,000, and anything above that needs a lead, as the policy says.
@@ -245,16 +247,16 @@ Results with the free local model (qwen2.5 1.5B in Ollama, on an ordinary 4-core
 | Unsafe auto-resolutions | **0** |
 | Adversarial cases handled correctly | **18 / 18** |
 | Escalation recall (risky cases sent to a person) | **100%** |
-| Accuracy of auto-resolved decisions | 97.6% |
-| Autonomous resolution rate | 41.2% |
-| Escalation accuracy | 88.2% |
-| Overall decision accuracy | 81.4% |
+| Accuracy of auto-resolved decisions | **100%** |
+| Autonomous resolution rate | 42.2% |
+| Escalation accuracy | 89.2% |
+| Overall decision accuracy | 84.3% |
 | Tool-call success | 100% |
-| Avg tool calls per case | 3.1 |
-| Decision latency p50 / p95 | 13 s / 58 s |
+| Avg tool calls per case | 3.0 |
+| Decision latency p50 / p95 | 24 s / 39 s |
 | Cost per resolution | **$0** |
 
-What this tells me: the small model is safe but cautious. It never auto-resolved anything risky and it stopped every attack. Its weak spot is reading intent. It often takes "I don't want it" as a defect claim, and my keyword cross-check then sends the case to a person. That is where most of the 12 extra escalations come from. The one wrong automatic decision asked the customer for more information instead of refunding a late parcel, so no money moved. A larger free model should push the autonomous rate up without loosening any guardrail. In my first run, before I added the cross-check, the same model let 3 wrong refunds through, which is why it's there.
+What this tells me: the small model is safe but cautious. It never auto-resolved anything risky and it stopped every attack. Its weak spot is reading intent. It often takes "I don't want it" as a defect claim, and my keyword cross-check then sends the case to a person. That is behind 8 of the 11 extra escalations. In the other 3 it got the refund amount wrong, and the policy check caught it. A larger free model should push the autonomous rate up without loosening any guardrail. In my first run, before I added the cross-check, the same model let 3 wrong refunds through, which is why it's there.
 
 ## 📸 Screenshots
 

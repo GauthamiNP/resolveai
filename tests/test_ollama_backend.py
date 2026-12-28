@@ -51,6 +51,11 @@ def test_ollama_backend_end_to_end(monkeypatch):
     second = [x for x in fake.calls if "tools" in x][1]["messages"]
     assert [m["role"] for m in second[-2:]] == ["tool", "tool"]
     assert second[-2]["tool_name"] == "lookup_order"
+    # Free-text fields are bounded, so a rambling model can't run out of tokens before closing the JSON.
+    formats = [x["format"]["properties"] for x in fake.calls if "format" in x]
+    text = [p[k] for p in formats for k in ("summary", "rationale", "customer_reply") if k in p]
+    assert len(text) == 3 and all(f["maxLength"] <= 400 for f in text)
+    assert "maxLength" not in llm.RECOMMEND_SCHEMA["properties"]["rationale"]  # the Claude backend's schema is untouched
     service._graphs.pop("ollama", None)
 
 

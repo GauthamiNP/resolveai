@@ -197,6 +197,11 @@ class MockReasoner:
                  "customer_reply": f"Resolution: {action.replace('_', ' ')}.", "confidence": conf}, Usage())
 
 
+def _bounded(schema: dict, **limits: dict) -> dict:
+    """A copy of the schema with size limits on some properties."""
+    return {**schema, "properties": {k: {**v, **limits.get(k, {})} for k, v in schema["properties"].items()}}
+
+
 class OllamaReasoner:
     """Free, local open-weights model through Ollama (https://ollama.com). No API key, no cost.
 
@@ -204,6 +209,11 @@ class OllamaReasoner:
     The graph keeps its transcript in Anthropic block format; this class converts it.
     """
     name = "ollama"
+    # Small models can ramble inside a text field until they hit num_predict, which cuts the JSON off and sends the
+    # case to a person. Ollama enforces these limits while generating, so the answer always closes in time.
+    IDENTIFY_FORMAT = _bounded(IDENTIFY_SCHEMA, order_id={"maxLength": 20}, summary={"maxLength": 240})
+    RECOMMEND_FORMAT = _bounded(RECOMMEND_SCHEMA, rationale={"maxLength": 400}, customer_reply={"maxLength": 400},
+                                policy_clauses={"maxItems": 6, "items": {"type": "string", "maxLength": 80}})
 
     def __init__(self, host: str | None = None, model: str | None = None):
         import httpx
@@ -225,7 +235,7 @@ class OllamaReasoner:
         return json.loads(msg["content"]), u
 
     def identify(self, message: str, customer_id: str) -> tuple[dict, Usage]:
-        return self._json(IDENTIFY_SYSTEM, f"Customer {customer_id} wrote:\n\n{message}", IDENTIFY_SCHEMA)
+        return self._json(IDENTIFY_SYSTEM, f"Customer {customer_id} wrote:\n\n{message}", self.IDENTIFY_FORMAT)
 
     @staticmethod
     def _to_ollama(transcript: list[dict]) -> list[dict]:
@@ -274,7 +284,7 @@ class OllamaReasoner:
         return AgentTurn(blocks, calls, done=not calls, text=msg.get("content", "")), u
 
     def recommend(self, context: dict) -> tuple[dict, Usage]:
-        return self._json(RECOMMEND_SYSTEM, json.dumps(context, default=str, indent=1), RECOMMEND_SCHEMA)
+        return self._json(RECOMMEND_SYSTEM, json.dumps(context, default=str, indent=1), self.RECOMMEND_FORMAT)
 
 
 def _ollama_up() -> bool:
