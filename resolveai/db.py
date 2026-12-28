@@ -5,6 +5,7 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from .config import settings
@@ -50,9 +51,38 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 _conn: sqlite3.Connection | None = None
 
+# In the public demo each visitor has their own store: a folder holding its own databases (see demo.py).
+_sandbox: ContextVar[Path | None] = ContextVar("resolveai_sandbox", default=None)
+_sandbox_conns: dict[Path, sqlite3.Connection] = {}
+
+
+def sandbox() -> Path | None:
+    return _sandbox.get()
+
+
+@contextmanager
+def use_sandbox(path: Path | None):
+    token = _sandbox.set(path)
+    try:
+        yield
+    finally:
+        _sandbox.reset(token)
+
+
+def close_sandbox(path: Path) -> None:
+    with _lock:
+        conn = _sandbox_conns.pop(path, None)
+        if conn:
+            conn.close()
+
 
 def get_conn() -> sqlite3.Connection:
     global _conn
+    box = sandbox()
+    if box is not None:
+        if box not in _sandbox_conns:
+            _sandbox_conns[box] = connect(box / "resolveai.db")
+        return _sandbox_conns[box]
     if _conn is None:
         _conn = connect()
     return _conn

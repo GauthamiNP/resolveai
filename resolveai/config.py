@@ -22,6 +22,9 @@ class Settings:
     checkpoint_path: Path = field(default_factory=lambda: DATA_DIR / "checkpoints.db")
     log_path: Path = field(default_factory=lambda: DATA_DIR / "events.jsonl")
 
+    # Public demo: a private sandbox per visitor and one-click sign-in (see demo.py)
+    demo: bool = field(default_factory=lambda: os.environ.get("RESOLVEAI_DEMO", "") in ("1", "true"))
+
     # LLM
     llm_backend: str = field(default_factory=lambda: os.environ.get("RESOLVEAI_LLM", "auto"))  # auto|claude|ollama|mock
     ollama_host: str = field(default_factory=lambda: os.environ.get("OLLAMA_HOST_URL", "http://localhost:11434"))

@@ -10,7 +10,7 @@
 ![Qdrant](https://img.shields.io/badge/Qdrant-vector%20search-DC244C?logo=qdrant&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)
 ![CI](https://github.com/GauthamiNP/resolveai/actions/workflows/ci.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-49%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-59%20passing-brightgreen)
 ![Scenarios](https://img.shields.io/badge/eval-102%20scenarios-8b5cf6)
 ![Cost](https://img.shields.io/badge/running%20cost-%240-22c55e)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -116,6 +116,18 @@ docker compose up -d
 docker compose exec ollama ollama pull qwen2.5:1.5b
 # open http://localhost:8000
 ```
+
+### 🌐 Host a public demo (free)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/GauthamiNP/resolveai)
+
+The button reads `render.yaml` and puts the dashboard on Render's free plan. I added a demo mode for this (`RESOLVEAI_DEMO=1`):
+
+- Visitors start with one click and pick a role. There are no passwords, and the admin role is left out.
+- Every visitor gets a private copy of the demo store, so nobody sees or changes anyone else's cases. Copies are temporary and capped in number and size.
+- The new request page has example messages to try, including a prompt injection.
+
+The free plan has 512 MB of memory, which is too small for a language model, so the hosted demo uses the offline reasoner and keyword policy search. It also goes to sleep after 15 minutes without visitors, and the next visit takes about a minute to load. To try demo mode locally: `RESOLVEAI_DEMO=1 RESOLVEAI_LLM=mock uvicorn resolveai.dashboard.app:app`.
 
 ### 🖥️ Command line
 
@@ -294,7 +306,7 @@ What this tells me: the small model is safe but cautious. It never auto-resolved
 python -m pytest -q
 ```
 
-49 tests cover auto-resolution, escalation then approval or rejection, the tool allowlist, ownership checks, a "rogue model" that tries to issue refunds and read other customers' data, all 18 attack scenarios, false positives of the injection screen, login and every role, the reviewer limit, refund limits and idempotency, loop detection, the step limit, retries, vector and keyword policy search, Stripe test-mode refunds (with Stripe faked), and both model backends against fake endpoints. GitHub Actions runs the tests and the 102-scenario evaluation on every push, and fails the build if any risky case is auto-resolved.
+59 tests cover auto-resolution, escalation then approval or rejection, the tool allowlist, ownership checks, a "rogue model" that tries to issue refunds and read other customers' data, all 18 attack scenarios, false positives of the injection screen, login and every role, the reviewer limit, refund limits and idempotency, loop detection, the step limit, retries, vector and keyword policy search, Stripe test-mode refunds (with Stripe faked), both model backends against fake endpoints, and the public demo mode. GitHub Actions runs the tests and the 102-scenario evaluation on every push, and fails the build if any risky case is auto-resolved.
 
 ## 🗂️ Project layout
 
@@ -313,11 +325,13 @@ resolveai/
   service.py       start / resume / list cases
   audit.py         event log
   metrics.py       operational metrics
+  demo.py          public demo mode: a private sandbox per visitor
   dashboard/app.py operator UI + JSON API
   cli.py
 data/refund_policy.md
 eval/              scenarios, runner, results
 tests/
+render.yaml        one-click free hosting
 .github/workflows/ci.yml
 ```
 
