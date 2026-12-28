@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "demo" / "data.json"
 sys.path.insert(0, str(ROOT))
-# The next size up from the app's default model. The smaller one is often cut off mid-answer, which makes a poor demo.
+# The next size up from the app's default model.
 os.environ.setdefault("RESOLVEAI_OLLAMA_MODEL", "qwen2.5:3b")
 
 # id, title, customer, wordings of the request. If the model's answer is cut off (the case then goes to
