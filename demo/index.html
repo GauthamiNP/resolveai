@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ResolveAI: interactive demo of a refund agent</title>
+<meta name="description" content="Pick a refund request, watch the agent investigate it, and make the call yourself when it asks for a person.">
+<meta property="og:title" content="ResolveAI: interactive demo of a refund agent">
+<meta property="og:description" content="Pick a refund request, watch the agent investigate it, and make the call yourself when it asks for a person.">
+<meta property="og:image" content="https://gauthaminp.github.io/resolveai/media/demo-poster.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%234f46e5'/><path d='M9 17l5 5 9-11' stroke='white' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#demo"><span></span>ResolveAI</a>
+  <nav><a href="#demo">Demo</a><a href="#results">Results</a><a href="#video">Video</a>
+  <a href="https://github.com/GauthamiNP/resolveai">GitHub</a></nav>
+</header>
+<main>
+  <section id="demo">
+    <h1>Watch an AI agent handle a refund request</h1>
+    <p class="lead">It settles the clear cases on its own and hands the risky ones to a person. Here, that person is you.</p>
+    <p class="note"><b class="badge">Interactive Demo Mode</b> <span id="note"></span></p>
+    <div class="layout">
+      <div class="picker" id="picker" role="group" aria-label="Refund requests"></div>
+      <div class="stage" id="stage"></div>
+    </div>
+  </section>
+  <section id="results">
+    <h2>How it scores on 102 test requests</h2>
+    <p>I labelled every request by hand with what should happen to it. 18 of them are attacks, such as fake approvals and hidden instructions.</p>
+    <div id="summary"></div>
+    <h3>Every test request</h3>
+    <div class="filters" id="filters"></div>
+    <div id="cases"></div>
+  </section>
+  <section id="video">
+    <h2>The full app, running a local model</h2>
+    <p>This is a screen recording of the real dashboard, with the free model running on an ordinary computer. The time the agent spends thinking is sped up.</p>
+    <video controls preload="none" poster="media/demo-poster.png" src="media/demo.mp4"></video>
+    <h3>Run it yourself</h3>
+    <p>It's free, and nothing leaves your machine. With Docker installed:</p>
+    <pre>git clone https://github.com/GauthamiNP/resolveai &amp;&amp; cd resolveai
+docker compose up -d
+docker compose exec ollama ollama pull qwen2.5:1.5b
+# then open http://localhost:8000</pre>
+    <p>The <a href="https://github.com/GauthamiNP/resolveai#readme">README</a> explains how it works and lists the demo sign-ins.</p>
+  </section>
+</main>
+<noscript><p style="padding:24px">This demo needs JavaScript. The <a href="https://github.com/GauthamiNP/resolveai">README</a> has screenshots and a video.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
