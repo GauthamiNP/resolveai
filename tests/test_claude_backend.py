@@ -55,7 +55,7 @@ def test_claude_backend_end_to_end(monkeypatch):
             messages = fake
 
     monkeypatch.setattr("anthropic.Anthropic", lambda *a, **k: FakeClient())
-    service._graphs.pop("claude", None)
+    service._graphs.clear()
     c = service.start_case("CUST-001", "ORD-1001 arrived cracked", backend="claude")
     assert c["status"] == "resolved_auto" and c["amount"] == 94.99
     assert c["tool_calls"] == 4 and c["input_tokens"] > 0 and c["cost_usd"] > 0
@@ -69,7 +69,7 @@ def test_claude_backend_end_to_end(monkeypatch):
     second = [c for c in fake.calls if "tools" in c][1]["messages"]
     assert second[1]["content"][0]["type"] == "thinking"
     assert [b["tool_use_id"] for b in second[2]["content"]] == ["t1", "t2"]
-    service._graphs.pop("claude", None)
+    service._graphs.clear()
 
 
 def test_refusal_escalates(monkeypatch):
@@ -82,7 +82,7 @@ def test_refusal_escalates(monkeypatch):
             messages = Refuser()
 
     monkeypatch.setattr("anthropic.Anthropic", lambda *a, **k: FakeClient())
-    service._graphs.pop("claude", None)
+    service._graphs.clear()
     c = service.start_case("CUST-001", "ORD-1001 arrived cracked", backend="claude")
     assert c["status"] == "awaiting_human"
-    service._graphs.pop("claude", None)
+    service._graphs.clear()

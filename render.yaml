@@ -1,0 +1,18 @@
+# Free public demo on Render: https://render.com/deploy?repo=https://github.com/GauthamiNP/resolveai
+services:
+  - type: web
+    name: resolveai
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: RESOLVEAI_DEMO          # one-click sign-in, private sandbox per visitor
+        value: "1"
+      - key: RESOLVEAI_LLM           # the free plan is too small for a language model
+        value: mock
+      - key: RESOLVEAI_POLICY_SEARCH # and for the embedding model
+        value: keyword
+      - key: RESOLVEAI_HTTPS         # secure cookies
+        value: "1"
+      - key: RESOLVEAI_SECRET
+        generateValue: true

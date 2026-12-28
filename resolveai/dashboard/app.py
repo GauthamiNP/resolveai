@@ -15,20 +15,24 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import auth, db, metrics, service
+from .. import auth, db, demo, metrics, service
 from ..audit import events_for
+from ..config import settings
 
 
 @asynccontextmanager
 async def lifespan(_app):
     # Free hosts give an empty disk on every deploy: load the demo store so the app works immediately.
-    if not db.row("SELECT 1 AS x FROM customers LIMIT 1"):
+    if settings.demo:
+        demo.prepare()
+    elif not db.row("SELECT 1 AS x FROM customers LIMIT 1"):
         from ..seed import seed
         seed()
     yield
 
 
 app = FastAPI(title="ResolveAI Operator Dashboard", lifespan=lifespan)
+app.add_middleware(demo.SandboxMiddleware)  # runs inside SessionMiddleware, which is added after it
 app.add_middleware(SessionMiddleware, secret_key=auth.session_secret(), same_site="strict",
                    https_only=bool(__import__("os").environ.get("RESOLVEAI_HTTPS")), max_age=8 * 3600)
 
@@ -54,8 +58,12 @@ def _basic_user(request: Request) -> dict | None:
 
 
 def current_user(request: Request) -> dict | None:
+    if settings.demo and db.sandbox() is None:
+        return None  # no sandbox yet, or it was dropped: back to the start page for a new one
     name = request.session.get("user")
-    return auth.get_user(name) if name else _basic_user(request)
+    if name:
+        return auth.get_user(name)
+    return None if settings.demo else _basic_user(request)
 
 
 def page_user(request: Request) -> dict:
@@ -136,8 +144,16 @@ nav{display:flex;align-items:center;gap:6px;flex:1}.who{margin-left:auto;display
 .spin{width:44px;height:44px;margin:0 auto 14px;border-radius:50%;border:4px solid #e0e7ff;border-top-color:#6366f1;animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}#working .steps{margin-top:12px;color:var(--mute);font-size:13px;display:grid;gap:4px}
 #working .steps span{opacity:.3;transition:all .3s}#working .steps span.now{opacity:1;color:#4f46e5;font-weight:600}#working .steps span.done{opacity:.8;color:#16a34a}#working .steps span.done:before{content:'✓ '}
+.demo-note{background:#fef3c7;color:#78350f;padding:8px 28px;font-size:13px}
+.roles{display:grid;gap:8px}.roles button{display:flex;justify-content:space-between;gap:12px;align-items:center;width:100%;text-align:left;background:#f5f5ff;border-color:var(--line);color:var(--ink)}
+.roles button:hover{border-color:var(--indigo)}.roles button.primary{background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff}.roles small{font-weight:400;opacity:.85;text-align:right}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.examples button{padding:6px 12px;background:#eef2ff;color:#3730a3;font-size:13px}
 .msg{font-size:15px;background:linear-gradient(135deg,#eef2ff,#fdf4ff);border-radius:10px;padding:12px 14px;margin:6px 0 4px}
 """
+
+
+DEMO_NOTE = ("<div class='demo-note'>Live demo with made-up customers and no real money. You have your own private copy, "
+             "which is deleted after a while. Please don't enter personal information.</div>")
 
 
 def page(title: str, body: str, user: dict | None = None) -> HTMLResponse:
@@ -152,7 +168,7 @@ def page(title: str, body: str, user: dict | None = None) -> HTMLResponse:
                "<form method='post' action='/logout'><button class='ghost'>Sign out</button></form></span></nav>")
     return HTMLResponse(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)} · ResolveAI</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body>
-<header><b><span></span>ResolveAI</b>{nav}</header>
+<header><b><span></span>ResolveAI</b>{nav}</header>{DEMO_NOTE if settings.demo else ""}
 <main>{body}</main></body></html>""")
 
 
@@ -185,6 +201,8 @@ def cases_table(cases: list[dict]) -> str:
 
 @app.get("/login", response_class=HTMLResponse)
 def login_form(next: str = "/", error: str = ""):  # noqa: A002
+    if settings.demo:
+        return demo_start()
     nxt = next if next.startswith("/") and not next.startswith("//") else "/"
     err = "<div class='err'>Wrong username or password.</div>" if error else ""
     return page("Sign in", f"""<div class='login card accent'><h2>Sign in to ResolveAI</h2>{err}
@@ -195,8 +213,33 @@ def login_form(next: str = "/", error: str = ""):  # noqa: A002
 <p class='muted'>Demo accounts are listed in the README.</p></div>""")
 
 
+def demo_start() -> HTMLResponse:
+    roles = "".join(f"<button name='role' value='{e(r)}'{' class=primary' if r == 'lead' else ''}>"
+                    f"<span>{'Start as ' if r == 'lead' else ''}{e(r)}</span><small>{e(d)}</small></button>"
+                    for r, d in demo.ROLES.items())
+    return page("Live demo", f"""<div class='login card accent' style='max-width:460px'><h2>Try the refund agent</h2>
+<p>ResolveAI investigates refund requests, settles the clear ones on its own and sends the risky ones to a person.
+Submit a request, watch what it does, then approve or reject the ones it escalates.</p>
+<form method='post' action='/demo' class='roles'>{roles}</form>
+<p class='muted'>No account needed. Sign out at any time to switch roles; your cases stay.
+This hosted copy uses the built-in offline reasoner instead of a language model, so it runs for free.
+The <a href='https://github.com/GauthamiNP/resolveai'>code on GitHub</a> also runs with a local model.</p></div>""")
+
+
+@app.post("/demo")
+def demo_login(request: Request, role: str = Form(...)):
+    if not settings.demo or role not in demo.ROLES:
+        raise HTTPException(404)
+    if db.sandbox() is None:
+        request.session["sandbox"] = demo.create()
+    request.session["user"] = role  # the demo accounts are named after their roles
+    return RedirectResponse("/", status_code=303)
+
+
 @app.post("/login")
 def login(request: Request, username: str = Form(...), password: str = Form(...), next: str = Form("/")):  # noqa: A002
+    if settings.demo:
+        raise HTTPException(404)
     u = auth.authenticate(username, password)
     nxt = next if next.startswith("/") and not next.startswith("//") else "/"
     if not u:
@@ -208,7 +251,10 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
 
 @app.post("/logout")
 def logout(request: Request):
+    box = request.session.get("sandbox")
     request.session.clear()
+    if box:
+        request.session["sandbox"] = box  # keep the visitor's cases while they switch roles
     return RedirectResponse("/login", status_code=303)
 
 
@@ -338,7 +384,12 @@ def new_form(user: dict = Depends(page_user)):
     require(user, "submit")
     custs = db.rows("SELECT customer_id, name FROM customers ORDER BY customer_id")
     opts = "".join(f"<option value='{e(c['customer_id'])}'>{e(c['customer_id'])} · {e(c['name'])}</option>" for c in custs)
-    return page("New request", f"""<h2>Submit a refund request</h2><div class='card'><form method='post' action='/new' class='decide' onsubmit="startWorking()">
+    examples = ""
+    if settings.demo:
+        examples = ("<div class='examples'><span class='muted' style='align-self:center'>Try an example:</span>" + "".join(
+            f"<button type='button' data-customer='{e(c)}' data-message='{e(m)}' onclick='useExample(this)'>{e(label)}</button>"
+            for label, c, m in demo.EXAMPLES) + "</div>")
+    return page("New request", f"""<h2>Submit a refund request</h2><div class='card'>{examples}<form method='post' action='/new' class='decide' onsubmit="startWorking()">
 <label>Customer<select name='customer_id'>{opts}</select></label>
 <label style='flex:1'>Message<textarea name='message' rows='3' style='width:100%' required
 placeholder='My order ORD-1001 arrived broken, can I get a refund?'></textarea></label>
@@ -346,15 +397,26 @@ placeholder='My order ORD-1001 arrived broken, can I get a refund?'></textarea><
 <div id='working'><div class='box'><div class='spin'></div><b>The agent is investigating…</b>
 <div class='steps'><span>Reading the request</span><span>Looking up the order</span><span>Checking customer history</span>
 <span>Running the fraud check</span><span>Searching the refund policy</span><span>Deciding</span></div></div></div>
-<script>function startWorking(){{document.getElementById('working').classList.add('on');
+<script>function useExample(b){{const f=document.querySelector('form.decide');
+f.customer_id.value=b.dataset.customer;f.message.value=b.dataset.message;}}
+function startWorking(){{document.getElementById('working').classList.add('on');
 const s=[...document.querySelectorAll('#working .steps span')];let i=0;s[0].classList.add('now');
 setInterval(()=>{{if(i<s.length-1){{s[i].classList.replace('now','done');i++;s[i].classList.add('now');}}}},2200);}}</script>""", user)
 
 
+def _start(customer_id: str, message: str, user: dict) -> dict:
+    require(user, "submit")
+    if settings.demo:
+        if len(message) > demo.MAX_MESSAGE:
+            raise HTTPException(422, f"keep the message under {demo.MAX_MESSAGE} characters")
+        if db.row("SELECT COUNT(*) AS n FROM cases")["n"] >= demo.MAX_CASES:
+            raise HTTPException(429, f"this demo stops at {demo.MAX_CASES} cases per visitor")
+    return service.start_case(customer_id, message)
+
+
 @app.post("/new")
 def new_submit(customer_id: str = Form(...), message: str = Form(...), user: dict = Depends(page_user)):
-    require(user, "submit")
-    c = service.start_case(customer_id, message)
+    c = _start(customer_id, message, user)
     return RedirectResponse(f"/cases/{c['case_id']}", status_code=303)
 
 
@@ -386,8 +448,7 @@ def api_case(case_id: str, user: dict = Depends(api_user)):
 
 @app.post("/api/cases")
 def api_new(body: NewCase, user: dict = Depends(api_user)):
-    require(user, "submit")
-    return service.start_case(body.customer_id, body.message)
+    return _start(body.customer_id, body.message, user)
 
 
 @app.post("/api/cases/{case_id}/decision")

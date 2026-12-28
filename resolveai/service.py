@@ -6,6 +6,7 @@ import sqlite3
 import time
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
@@ -16,23 +17,41 @@ from .config import settings
 from .graph import build_graph
 from .llm import get_reasoner
 
-_graphs: dict[str, object] = {}
-_saver: SqliteSaver | None = None
+# Keyed by checkpoint file, because each demo sandbox has its own.
+_graphs: dict[tuple[Path, str], object] = {}
+_savers: dict[Path, SqliteSaver] = {}
+
+
+def _checkpoint_path() -> Path:
+    box = db.sandbox()
+    return box / "checkpoints.db" if box is not None else settings.checkpoint_path
 
 
 def _checkpointer() -> SqliteSaver:
-    global _saver
-    if _saver is None:
-        settings.checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
-        _saver = SqliteSaver(sqlite3.connect(settings.checkpoint_path, check_same_thread=False))
-    return _saver
+    path = _checkpoint_path()
+    if path not in _savers:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _savers[path] = SqliteSaver(sqlite3.connect(path, check_same_thread=False))
+    return _savers[path]
+
+
+def close_store(box: Path) -> None:
+    """Close everything held open for a demo sandbox."""
+    db.close_sandbox(box)
+    path = box / "checkpoints.db"
+    for key in [k for k in _graphs if k[0] == path]:
+        _graphs.pop(key, None)
+    saver = _savers.pop(path, None)
+    if saver:
+        saver.conn.close()
 
 
 def graph_for(backend: str | None = None):
     reasoner = get_reasoner(backend)
-    if reasoner.name not in _graphs:
-        _graphs[reasoner.name] = build_graph(reasoner, _checkpointer())
-    return _graphs[reasoner.name], reasoner.name
+    key = (_checkpoint_path(), reasoner.name)
+    if key not in _graphs:
+        _graphs[key] = build_graph(reasoner, _checkpointer())
+    return _graphs[key], reasoner.name
 
 
 def _cfg(case_id: str) -> dict:

@@ -17,6 +17,8 @@ def log_event(case_id: str, type_: str, node: str = "", **payload) -> None:
     with db.tx() as c:
         c.execute("INSERT INTO events (case_id, ts, type, node, payload) VALUES (?,?,?,?,?)",
                   (case_id, ts, type_, node, db.dumps(payload)))
+    if db.sandbox() is not None:
+        return  # demo sandboxes are throwaway; keep them out of the shared log file
     try:
         with open(settings.log_path, "a") as f:
             f.write(json.dumps({"ts": ts, "case_id": case_id, "type": type_, "node": node, **payload},

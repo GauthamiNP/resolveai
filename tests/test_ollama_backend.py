@@ -44,14 +44,14 @@ def test_ollama_backend_end_to_end(monkeypatch):
     fake = FakeHttp()
     monkeypatch.setattr(llm.OllamaReasoner, "__init__", lambda self, **k: (
         setattr(self, "host", "http://x"), setattr(self, "model", "qwen2.5:1.5b"), setattr(self, "http", fake)) and None)
-    service._graphs.pop("ollama", None)
+    service._graphs.clear()
     c = service.start_case("CUST-001", "ORD-1001 arrived cracked", backend="ollama")
     assert c["status"] == "resolved_auto" and c["amount"] == 94.99
     assert c["cost_usd"] == 0 and c["input_tokens"] > 0
     second = [x for x in fake.calls if "tools" in x][1]["messages"]
     assert [m["role"] for m in second[-2:]] == ["tool", "tool"]
     assert second[-2]["tool_name"] == "lookup_order"
-    service._graphs.pop("ollama", None)
+    service._graphs.clear()
 
 
 def test_auto_falls_back_to_mock_when_ollama_down(monkeypatch):
